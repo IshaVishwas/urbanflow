@@ -1,0 +1,19 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python caches & packaging
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environment & local secrets
+.env
+
+# Generated data lake artifacts (preserve legacy CSVs under data/*.csv)
+data/bronze/
+data/silver/
+data/gold/
+data/i4gi_tjb9_profile_report.json
+logs/

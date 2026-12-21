@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "urbanflow"
+version = "0.1.0"
+description = "Real-Time Geospatial Traffic Intelligence & Incident Impact Analytics"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+    "pandas>=2.2.0",
+    "pyarrow>=18.0.0",
+    "PyYAML>=6.0.1",
+    "python-dateutil>=2.9.0",
+    "tzdata>=2024.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v"

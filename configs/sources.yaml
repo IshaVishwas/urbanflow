@@ -1,0 +1,21 @@
+source:
+  name: nyc_dot_traffic_speeds
+  domain: data.cityofnewyork.us
+  dataset_id: i4gi-tjb9
+  page_size: 5000
+  request_timeout_seconds: 90
+  retry:
+    max_attempts: 6
+    base_backoff_seconds: 2.0
+    max_backoff_seconds: 30.0
+
+pilot:
+  # Configurable multi-segment historical pilot (bounded scope)
+  link_ids:
+    - "4616253"
+    - "4616267"
+    - "4616309"
+  start_date: "2026-11-01T00:00:00"
+  end_date: "2026-11-08T00:00:00"
+  page_size: 2000
+  max_rows_per_segment: 5000

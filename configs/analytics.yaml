@@ -1,0 +1,24 @@
+gold:
+  # Minimum observations required before using each baseline tier
+  min_samples_dow_hour: 10
+  min_samples_hour_of_day: 10
+  min_samples_link_overall: 5
+  min_baseline_speed_mph: 1.0
+
+  # Exclude zero-speed Silver rows (if any) from historical normal baselines
+  exclude_zero_speed_from_baseline: true
+  # Exclude observations from the same (local_date, hour) episode when multi-date samples exist
+  exclude_same_episode_when_multi_date: true
+
+  # Explainable congestion thresholds based on % speed reduction vs expected baseline
+  congestion_thresholds:
+    moderate_reduction_pct: 20.0
+    heavy_reduction_pct: 40.0
+    severe_reduction_pct: 60.0
+
+  # Composite congestion intensity score (0-100) weights
+  severity_weights:
+    reduction_pct_weight: 0.70
+    iqr_z_weight: 0.30
+    iqr_z_cap: 4.0
+    iqr_floor_mph: 2.0
