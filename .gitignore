@@ -11,9 +11,6 @@ __pycache__/
 # Environment & local secrets
 .env
 
-# Generated data lake artifacts (preserve legacy CSVs under data/*.csv)
-data/bronze/
-data/silver/
-data/gold/
-data/i4gi_tjb9_profile_report.json
+# Generated data lake artifacts
+data/
 logs/
