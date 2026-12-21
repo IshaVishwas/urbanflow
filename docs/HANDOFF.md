@@ -1,6 +1,6 @@
 # UrbanFlow — Project Handoff
 
-_Last updated: 21 Dec 2026. Written from a full audit of the repository (not from memory). Phases 1–3 are complete; Phase 4 (PySpark) is next._
+_Last updated: 21 Dec 2026. Written from a full audit of the repository (not from memory). Phases 1–4 are complete; Phase 5 (scale + Delta Lake) is next._
 
 ## 1. Goal
 
@@ -16,9 +16,10 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 1 | Dataset profiler | Done, tested | `python -m urbanflow.ingestion.profiler` |
 | 2 | Silver (validation, DST, dedup, quarantine) | Done, tested | `python -m urbanflow.silver.transformer` |
 | 3 | Gold (baselines, congestion scoring, rollups) | Done, tested | `python -m urbanflow.gold.pipeline` |
-| 4 | PySpark Silver + Gold | **Next** | — |
+| 4 | PySpark Silver + Gold (Docker, parity-tested) | Done, all PASS | `docker compose run --rm spark python -m urbanflow.spark.run_all` |
+| 5 | Scale + Delta Lake | **Next** | — |
 
-- 23 unit tests, all passing (`pytest`).
+- 23 unit tests (venv) + 11 Spark tests (Docker), all passing.
 - Re-running Silver and Gold on a copy of Bronze reproduces the saved reports exactly → the current outputs are a valid **parity reference** for Phase 4.
 
 ### Pilot scope
@@ -85,9 +86,9 @@ data/                    bronze/ silver/ gold/ (+ loose CSV/JSON)
 4. Reports/manifests store Windows absolute paths and backslash relative paths (not portable).
 5. Gold swaps its 4 output folders one by one (not atomic as a set).
 6. Gold imports private helpers from `silver.transformer`.
-7. numpy imported but not declared in `pyproject`; no dev extras; no `[project.scripts]`.
-8. Zip/repo includes `venv/` and `data/` although `.gitignore` excludes them. No git history.
-9. No README; docs cover source fields only (no Silver/Gold data dictionary).
+7. ~~numpy not declared; no dev extras; no `[project.scripts]`~~ — fixed in Phase 4.
+8. ~~No git history; venv/data shipped~~ — fixed: git + GitHub, `.gitignore` ignores all of `data/`.
+9. ~~No README~~ — README added in Phase 4. Still no Silver/Gold data dictionary.
 10. Root scripts hard-code link `4616253`; `socrata_download.py` defaults to the Chicago domain; `check_delhi_feed.py` is unrelated exploration.
 11. Not covered by tests: config loading, historical_loader end-to-end, geometry module on its own, an integration test on real pilot data.
 
@@ -97,8 +98,8 @@ The Socrata copy of `i4gi-tjb9` lags: on 8 Dec 2026 the newest `data_as_of` was 
 
 ## 7. Environment
 
-- Developer machine: Windows, Python 3.14.6 venv, project under a OneDrive path with a space (`E:\E folder\OneDrive\Desktop\urbanflow`). Code is written with the Antigravity IDE.
-- Phase 4 decision: run Spark **in Docker** (Python 3.12 + Java 17), not on Windows directly. Recommended: move the repo out of OneDrive (e.g. `C:\dev\urbanflow`).
+- Developer machine: Windows, Python 3.14.6 venv. Repo at `E:\dev\urbanflow` (moved out of OneDrive), GitHub `IshaVishwas/urbanflow`, branch `main`. Code is written with the Antigravity IDE. Internet connection is slow/unstable: pip and Docker builds use long timeouts and retries.
+- Spark runs **in Docker** (python:3.12-slim-bookworm + Java 17, `pyspark==4.3.0`), via Docker Desktop on WSL 2.
 
 ## 8. Roadmap
 
@@ -111,7 +112,15 @@ The Socrata copy of `i4gi-tjb9` lags: on 8 Dec 2026 the newest `data_as_of` was 
 | 8 | Near-real-time micro-batch (trailing-window baselines, current-congestion table); stretch: Kafka + Structured Streaming | Streaming |
 | 9 | Streamlit map dashboard, README with architecture + metrics, CI | Communication |
 
-## 9. Phase 4 decisions already made
+## 9. Phase 4 outcome (21 Dec 2026)
+
+- `src/urbanflow/spark/`: `session.py` (UTC, `inferTimestampNTZ=true`, partition type inference off so link_id stays string, shuffle partitions 8), `config.py`, `silver_job.py` (mapInPandas reusing `validate_single_record`, window-function dedup), `gold_job.py` (episode-level baseline join, exact `percentile()`, `bround()`), `run_all.py` (CLI `urbanflow-spark`).
+- Outputs under `data/spark/silver|gold/`, Hive-style, one Parquet file per partition folder (repartition before write).
+- `scripts/compare_parity.py` → `docs/phase4_parity_report.md`: every Silver/Gold metric and row-level check PASS.
+- Pilot timings: pandas 2.13 s vs Spark 28.82 s (+5 s JVM startup) — expected overhead at 6k rows.
+- Docs: `README.md`, `docs/spark_pipeline.md`. `.gitattributes` forces LF line endings.
+
+## 10. Phase 4 decisions already made
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.
