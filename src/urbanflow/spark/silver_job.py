@@ -14,6 +14,7 @@ from typing import Any
 
 import pandas as pd
 import pyarrow as pa
+from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
@@ -474,6 +475,285 @@ class SparkSilverJob:
         if delta_versions is not None:
             report["delta_versions"] = delta_versions
         return report
+
+    def _cross_run_dedup(
+        self,
+        spark: SparkSession,
+        deduped_df: DataFrame,
+        batch_ids: list[str],
+    ) -> DataFrame:
+        """Deduplicate new batch rows against existing Silver (existing rows win)."""
+        has_traffic = DeltaTable.isDeltaTable(spark, str(self.silver_traffic_dir))
+        has_quarantine = DeltaTable.isDeltaTable(spark, str(self.silver_quarantine_dir))
+
+        if not has_traffic and not has_quarantine:
+            return deduped_df
+
+        # Crash safety: ignore any rows left over from a previous failed attempt of these batches
+        existing_traffic = (
+            spark.read.format("delta")
+            .load(str(self.silver_traffic_dir))
+            .filter(~F.col("bronze_batch_id").isin(batch_ids))
+            if has_traffic
+            else None
+        )
+        existing_quarantine = (
+            spark.read.format("delta")
+            .load(str(self.silver_quarantine_dir))
+            .filter(~F.col("bronze_batch_id").isin(batch_ids))
+            if has_quarantine
+            else None
+        )
+
+        # 1. Cross-run socrata_row_id check across existing traffic_speeds and quarantine
+        id_dfs = []
+        if existing_traffic is not None:
+            id_dfs.append(existing_traffic.select("socrata_row_id"))
+        if existing_quarantine is not None:
+            id_dfs.append(existing_quarantine.select("socrata_row_id"))
+
+        if id_dfs:
+            existing_ids = id_dfs[0]
+            for d in id_dfs[1:]:
+                existing_ids = existing_ids.unionByName(d)
+            existing_ids = (
+                existing_ids.filter(
+                    F.col("socrata_row_id").isNotNull() & (F.col("socrata_row_id") != F.lit(""))
+                )
+                .distinct()
+                .withColumn("_exists_id", F.lit(True))
+            )
+            df = deduped_df.join(existing_ids, on="socrata_row_id", how="left")
+            dup_id = F.coalesce(F.col("_exists_id"), F.lit(False))
+            already_has_dup_id = F.array_contains(
+                F.split(F.coalesce(F.col("rejection_reasons"), F.lit("")), r"\|"),
+                "duplicate_socrata_row_id",
+            )
+            df = (
+                df.withColumn(
+                    "rejection_reasons",
+                    F.when(
+                        dup_id & F.col("is_quarantined"),
+                        F.when(already_has_dup_id, F.col("rejection_reasons")).otherwise(
+                            F.concat_ws(
+                                "|", F.col("rejection_reasons"), F.lit("duplicate_socrata_row_id")
+                            )
+                        ),
+                    )
+                    .when(dup_id & ~F.col("is_quarantined"), F.lit("duplicate_socrata_row_id"))
+                    .otherwise(F.col("rejection_reasons")),
+                )
+                .withColumn("is_quarantined", F.col("is_quarantined") | dup_id)
+                .drop("_exists_id")
+            )
+        else:
+            df = deduped_df
+
+        # 2. Cross-run observation key check against existing accepted traffic_speeds
+        if existing_traffic is not None:
+            unambig_keys = (
+                existing_traffic.filter(~F.col("is_dst_ambiguous"))
+                .select("link_id", "data_as_of_local")
+                .distinct()
+                .withColumn("_exists_obs", F.lit(True))
+            )
+            ambig_keys = (
+                existing_traffic.filter(F.col("is_dst_ambiguous"))
+                .select("link_id", "data_as_of_local", "speed_mph", "travel_time_seconds")
+                .distinct()
+                .withColumn("_exists_ambig", F.lit(True))
+            )
+            df = df.join(unambig_keys, on=["link_id", "data_as_of_local"], how="left").join(
+                ambig_keys,
+                on=["link_id", "data_as_of_local", "speed_mph", "travel_time_seconds"],
+                how="left",
+            )
+            dup_obs = (~F.col("is_quarantined")) & (
+                (
+                    (~F.col("is_dst_ambiguous"))
+                    & F.coalesce(F.col("_exists_obs"), F.lit(False))
+                )
+                | (
+                    F.col("is_dst_ambiguous")
+                    & F.coalesce(F.col("_exists_ambig"), F.lit(False))
+                )
+            )
+            df = (
+                df.withColumn(
+                    "rejection_reasons",
+                    F.when(dup_obs, F.lit("duplicate_observation_key")).otherwise(
+                        F.col("rejection_reasons")
+                    ),
+                )
+                .withColumn("is_quarantined", F.col("is_quarantined") | dup_obs)
+                .drop("_exists_obs", "_exists_ambig")
+            )
+
+        return df
+
+    def run_incremental(self, batch_ids: list[str]) -> dict[str, Any]:
+        """Process only specified Bronze batch_ids and MERGE into Silver Delta tables."""
+        if not batch_ids:
+            raise ValueError("batch_ids must not be empty for run_incremental")
+        if not self.bronze_source_dir.exists():
+            raise FileNotFoundError(f"Bronze source directory not found: {self.bronze_source_dir}")
+        bronze_files = sorted(self.bronze_source_dir.rglob("*.parquet"))
+        if not bronze_files:
+            raise FileNotFoundError(f"No Bronze Parquet files found in: {self.bronze_source_dir}")
+
+        executed_at = datetime.now(timezone.utc)
+        run_id = f"{executed_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
+
+        own_spark = self._external_spark is None
+        spark = self._external_spark or get_spark("urbanflow-silver-incremental", delta=True)
+
+        try:
+            bronze_schema = _arrow_schema_to_spark(BRONZE_ARROW_SCHEMA)
+            bronze_df = (
+                spark.read.schema(bronze_schema)
+                .option("recursiveFileLookup", "true")
+                .parquet(str(self.bronze_source_dir))
+                .filter(F.col("batch_id").isin(batch_ids))
+            )
+
+            affected_links = sorted(
+                str(r["link_id"])
+                for r in bronze_df.select("link_id")
+                .filter(F.col("link_id").isNotNull())
+                .distinct()
+                .collect()
+            )
+
+            validated_df = bronze_df.mapInPandas(
+                lambda it: _validate_partition_iter(it, run_id, executed_at),
+                schema=UNIFIED_VALIDATION_SCHEMA,
+            )
+            within_deduped_df = _deduplicate_validated_df(validated_df)
+            final_df = self._cross_run_dedup(spark, within_deduped_df, batch_ids).cache()
+
+            accepted_df = _project_to_arrow_schema(
+                final_df.filter(~F.col("is_quarantined")),
+                SILVER_TRAFFIC_SCHEMA,
+            ).cache()
+            quarantined_df = _project_to_arrow_schema(
+                final_df.filter(F.col("is_quarantined")),
+                SILVER_QUARANTINE_SCHEMA,
+            ).cache()
+
+            input_rows = final_df.count()
+            accepted_count = accepted_df.count()
+            quarantined_count = quarantined_df.count()
+
+            if input_rows != accepted_count + quarantined_count:
+                raise RuntimeError(
+                    f"Reconciliation failure: input={input_rows}, "
+                    f"accepted={accepted_count}, quarantined={quarantined_count}"
+                )
+
+            try:
+                acc_with_year = accepted_df.withColumn(
+                    "year",
+                    F.coalesce(F.year(F.col("data_as_of_local")).cast("string"), F.lit("unknown")),
+                ).repartition("link_id", "year")
+
+                if DeltaTable.isDeltaTable(spark, str(self.silver_traffic_dir)):
+                    (
+                        DeltaTable.forPath(spark, str(self.silver_traffic_dir))
+                        .alias("t")
+                        .merge(acc_with_year.alias("s"), "t.socrata_row_id = s.socrata_row_id")
+                        .whenNotMatchedInsertAll()
+                        .execute()
+                    )
+                else:
+                    self.silver_traffic_dir.mkdir(parents=True, exist_ok=True)
+                    (
+                        acc_with_year.write.format("delta")
+                        .mode("overwrite")
+                        .partitionBy("link_id", "year")
+                        .save(str(self.silver_traffic_dir))
+                    )
+                traffic_ver = int(
+                    spark.sql(f"DESCRIBE HISTORY delta.`{self.silver_traffic_dir}` LIMIT 1")
+                    .select("version")
+                    .first()["version"]
+                )
+
+                quar_with_year = quarantined_df.withColumn(
+                    "year",
+                    F.coalesce(F.year(F.col("data_as_of_local")).cast("string"), F.lit("unknown")),
+                ).repartition("link_id", "year")
+
+                if DeltaTable.isDeltaTable(spark, str(self.silver_quarantine_dir)):
+                    (
+                        DeltaTable.forPath(spark, str(self.silver_quarantine_dir))
+                        .alias("t")
+                        .merge(
+                            quar_with_year.alias("s"),
+                            "t.socrata_row_id = s.socrata_row_id "
+                            "AND t.bronze_batch_id = s.bronze_batch_id "
+                            "AND t.rejection_reasons = s.rejection_reasons",
+                        )
+                        .whenNotMatchedInsertAll()
+                        .execute()
+                    )
+                else:
+                    self.silver_quarantine_dir.mkdir(parents=True, exist_ok=True)
+                    (
+                        quar_with_year.write.format("delta")
+                        .mode("overwrite")
+                        .partitionBy("link_id", "year")
+                        .save(str(self.silver_quarantine_dir))
+                    )
+                quar_ver = int(
+                    spark.sql(f"DESCRIBE HISTORY delta.`{self.silver_quarantine_dir}` LIMIT 1")
+                    .select("version")
+                    .first()["version"]
+                )
+
+                report = self._build_quality_report(
+                    run_id=run_id,
+                    executed_at_utc=executed_at,
+                    bronze_files=bronze_files,
+                    deduped_df=final_df,
+                    accepted_df=accepted_df,
+                    quarantined_df=quarantined_df,
+                    input_rows=input_rows,
+                    accepted_count=accepted_count,
+                    quarantined_count=quarantined_count,
+                    silver_files=[],
+                    quarantine_files=[],
+                    delta_versions={"traffic_speeds": traffic_ver, "quarantine": quar_ver},
+                )
+                report["mode"] = "incremental"
+                report["batches_processed"] = batch_ids
+                report["new_bronze_rows"] = input_rows
+                report["rows_inserted"] = {
+                    "traffic_speeds": accepted_count,
+                    "quarantine": quarantined_count,
+                }
+                report["affected_links_count"] = len(affected_links)
+                report["affected_links"] = affected_links
+            finally:
+                final_df.unpersist()
+                accepted_df.unpersist()
+                quarantined_df.unpersist()
+
+            self.reports_dir.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(self.reports_dir / f"quality_report_{run_id}.json", report)
+            atomic_write_json(self.reports_dir / "latest_quality_report.json", report)
+
+            LOGGER.info(
+                "Spark Silver incremental run %s complete: batches=%d | input=%d | accepted=%d | quarantined=%d",
+                run_id,
+                len(batch_ids),
+                input_rows,
+                accepted_count,
+                quarantined_count,
+            )
+            return report
+        finally:
+            if own_spark:
+                spark.stop()
 
     def run(self) -> dict[str, Any]:
         """Execute PySpark Silver job with staging, atomic swap, and quality reporting."""

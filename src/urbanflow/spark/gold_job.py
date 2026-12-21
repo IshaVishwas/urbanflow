@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from delta.tables import DeltaTable
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -440,18 +441,17 @@ def _write_delta_table_single_file(
     target_root: Path,
     partition_cols: list[str],
     year_expr: Column | None = None,
+    replace_where: str | None = None,
 ) -> tuple[list[str], int]:
     """Write DataFrame as a Delta table repartitioned by partition_cols and return (files, version)."""
     target_root.mkdir(parents=True, exist_ok=True)
     out_df = df.withColumn("year", year_expr) if year_expr is not None else df
-    (
-        out_df.repartition(*partition_cols)
-        .write.format("delta")
-        .mode("overwrite")
-        .option("overwriteSchema", "true")
-        .partitionBy(*partition_cols)
-        .save(str(target_root))
-    )
+    writer = out_df.repartition(*partition_cols).write.format("delta").mode("overwrite")
+    if replace_where is not None and DeltaTable.isDeltaTable(spark, str(target_root)):
+        writer = writer.option("replaceWhere", replace_where)
+    else:
+        writer = writer.option("overwriteSchema", "true")
+    writer.partitionBy(*partition_cols).save(str(target_root))
     version_row = spark.sql(f"DESCRIBE HISTORY delta.`{target_root}` LIMIT 1").select("version").first()
     version = int(version_row["version"]) if version_row is not None else 0
     files = sorted(
@@ -574,6 +574,144 @@ class SparkGoldJob:
         if delta_versions is not None:
             report["delta_versions"] = delta_versions
         return report
+
+    def run_incremental(self, affected_links: list[str]) -> dict[str, Any]:
+        """Recompute Gold baselines, observations, and hourly metrics for affected_links only, plus full borough rollup."""
+        if not affected_links:
+            raise ValueError("affected_links must not be empty for run_incremental")
+        if not self.silver_traffic_dir.exists():
+            raise FileNotFoundError(
+                f"Silver traffic_speeds directory not found: {self.silver_traffic_dir}"
+            )
+        silver_files = sorted(self.silver_traffic_dir.rglob("*.parquet"))
+        if not silver_files:
+            raise FileNotFoundError(
+                f"No Silver Parquet files found in: {self.silver_traffic_dir}"
+            )
+
+        executed_at = datetime.now(timezone.utc)
+        run_id = f"{executed_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
+
+        own_spark = self._external_spark is None
+        spark = self._external_spark or get_spark("urbanflow-gold-incremental", delta=True)
+
+        escaped_links = ", ".join(f"'{lid}'" for lid in sorted(set(affected_links)))
+        replace_where = f"link_id IN ({escaped_links})"
+
+        try:
+            raw_silver_df = (
+                spark.read.format("delta")
+                .load(str(self.silver_traffic_dir))
+                .filter(F.col("link_id").isin(affected_links))
+            )
+            obs_base_df = _enrich_time_columns(
+                raw_silver_df.filter((F.col("status_code") == 0) & F.col("speed_mph").isNotNull())
+            ).cache()
+            pool_df = _filter_baseline_pool(obs_base_df, self.cfg.gold).cache()
+
+            silver_input_rows = obs_base_df.count()
+            baselines_df = _compute_segment_baselines(
+                pool_df, self.cfg.gold, run_id, executed_at
+            ).cache()
+            obs_congestion_df = _evaluate_observations(
+                obs_base_df, pool_df, self.cfg.gold, run_id, executed_at
+            ).cache()
+            hourly_df = _build_hourly_metrics(obs_congestion_df, run_id, executed_at).cache()
+
+            baseline_count = baselines_df.count()
+            obs_count = obs_congestion_df.count()
+            hourly_count = hourly_df.count()
+
+            try:
+                b_files, b_ver = _write_delta_table_single_file(
+                    spark,
+                    baselines_df,
+                    self.gold_baselines_dir,
+                    ["link_id"],
+                    replace_where=replace_where,
+                )
+                o_files, o_ver = _write_delta_table_single_file(
+                    spark,
+                    obs_congestion_df,
+                    self.gold_observations_dir,
+                    ["link_id", "year"],
+                    F.year(F.col("data_as_of_local")).cast("string"),
+                    replace_where=replace_where,
+                )
+                h_files, h_ver = _write_delta_table_single_file(
+                    spark,
+                    hourly_df,
+                    self.gold_hourly_dir,
+                    ["link_id", "year"],
+                    F.substring(F.col("local_date"), 1, 4),
+                    replace_where=replace_where,
+                )
+
+                # Recompute borough_period_metrics fully from the full observation_congestion Delta table
+                full_obs_df = spark.read.format("delta").load(str(self.gold_observations_dir))
+                borough_df = _build_borough_metrics(full_obs_df, run_id, executed_at).cache()
+                borough_count = borough_df.count()
+                try:
+                    bo_files, bo_ver = _write_delta_table_single_file(
+                        spark,
+                        borough_df,
+                        self.gold_borough_dir,
+                        ["borough", "year"],
+                        F.substring(F.col("local_date"), 1, 4),
+                    )
+                finally:
+                    borough_df.unpersist()
+
+                written_files = {
+                    "segment_baselines": b_files,
+                    "observation_congestion": o_files,
+                    "hourly_segment_metrics": h_files,
+                    "borough_period_metrics": bo_files,
+                }
+                report = self._build_gold_report(
+                    run_id=run_id,
+                    executed_at_utc=executed_at,
+                    silver_files=silver_files,
+                    silver_input_rows=silver_input_rows,
+                    baseline_count=baseline_count,
+                    obs_df=obs_congestion_df,
+                    obs_count=obs_count,
+                    hourly_count=hourly_count,
+                    borough_count=borough_count,
+                    written_files=written_files,
+                    delta_versions={
+                        "segment_baselines": b_ver,
+                        "observation_congestion": o_ver,
+                        "hourly_segment_metrics": h_ver,
+                        "borough_period_metrics": bo_ver,
+                    },
+                )
+                report["mode"] = "incremental"
+                report["affected_links_count"] = len(set(affected_links))
+            finally:
+                obs_base_df.unpersist()
+                pool_df.unpersist()
+                baselines_df.unpersist()
+                obs_congestion_df.unpersist()
+                hourly_df.unpersist()
+
+            self.reports_dir.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(self.reports_dir / f"gold_report_{run_id}.json", report)
+            atomic_write_json(self.reports_dir / "latest_gold_report.json", report)
+
+            LOGGER.info(
+                "Spark Gold incremental run %s complete: links=%d | baselines=%d | observations=%d | hourly=%d | borough=%d",
+                run_id,
+                len(set(affected_links)),
+                baseline_count,
+                obs_count,
+                hourly_count,
+                borough_count,
+            )
+            return report
+        finally:
+            if own_spark:
+                spark.stop()
 
     def run(self) -> dict[str, Any]:
         """Execute PySpark Gold analytics, staging, atomic swap, and reporting."""
