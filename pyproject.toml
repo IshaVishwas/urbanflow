@@ -14,7 +14,12 @@ dependencies = [
     "PyYAML>=6.0.1",
     "python-dateutil>=2.9.0",
     "tzdata>=2024.1",
+    "numpy>=2.0",
 ]
+
+[project.optional-dependencies]
+spark = ["pyspark==4.3.0"]
+dev = ["pytest>=8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -23,3 +28,6 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-v"
+markers = [
+    "spark: tests that need PySpark/Java",
+]

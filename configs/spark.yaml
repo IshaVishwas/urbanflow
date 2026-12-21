@@ -1,0 +1,2 @@
+output_root: "data/spark"
+shuffle_partitions: 8

@@ -1,0 +1,26 @@
+"""SparkSession factory for UrbanFlow."""
+
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pyspark.sql import SparkSession
+
+
+def get_spark(app_name: str) -> SparkSession:
+    """Build or retrieve a configured SparkSession for UrbanFlow."""
+    from pyspark.sql import SparkSession
+
+    master = os.environ.get("URBANFLOW_SPARK_MASTER", "local[*]")
+    shuffle_partitions = os.environ.get("URBANFLOW_SPARK_SHUFFLE_PARTITIONS", "8")
+
+    return (
+        SparkSession.builder.appName(app_name)
+        .master(master)
+        .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.sql.parquet.inferTimestampNTZ.enabled", "true")
+        .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
+        .getOrCreate()
+    )
