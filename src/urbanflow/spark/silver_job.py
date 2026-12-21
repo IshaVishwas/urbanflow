@@ -272,6 +272,34 @@ def _write_hive_partitioned_parquet(df: DataFrame, target_root: Path) -> list[st
     return sorted(p.relative_to(target_root).as_posix() for p in target_root.rglob("*.parquet"))
 
 
+def _write_delta_table(
+    spark: SparkSession,
+    df: DataFrame,
+    target_root: Path,
+) -> tuple[list[str], int]:
+    """Write DataFrame as a Delta table partitioned by link_id and year and return (files, version)."""
+    target_root.mkdir(parents=True, exist_ok=True)
+    with_year = df.withColumn(
+        "year",
+        F.coalesce(F.year(F.col("data_as_of_local")).cast("string"), F.lit("unknown")),
+    ).repartition("link_id", "year")
+    (
+        with_year.write.format("delta")
+        .mode("overwrite")
+        .option("overwriteSchema", "true")
+        .partitionBy("link_id", "year")
+        .save(str(target_root))
+    )
+    version_row = spark.sql(f"DESCRIBE HISTORY delta.`{target_root}` LIMIT 1").select("version").first()
+    version = int(version_row["version"]) if version_row is not None else 0
+    files = sorted(
+        p.relative_to(target_root).as_posix()
+        for p in target_root.rglob("*.parquet")
+        if "_delta_log" not in p.parts
+    )
+    return files, version
+
+
 def _to_posix_path(path: Path, root: Path) -> str:
     resolved_path = path.resolve()
     resolved_root = root.resolve()
@@ -289,10 +317,12 @@ class SparkSilverJob:
         spark_cfg: SparkConfig,
         spark: SparkSession | None = None,
         project_root: Path | None = None,
+        output_format: str | None = None,
     ) -> None:
         self.spark_cfg = spark_cfg
         self.cfg = spark_cfg.base
         self._external_spark = spark
+        self.output_format = (output_format or spark_cfg.output_format).lower()
         self.project_root = (project_root or Path.cwd()).resolve()
         self.bronze_source_dir = self.cfg.bronze_dir / self.cfg.source.name
         self.silver_traffic_dir = self.spark_cfg.silver_dir / "traffic_speeds"
@@ -312,6 +342,7 @@ class SparkSilverJob:
         quarantined_count: int,
         silver_files: list[str],
         quarantine_files: list[str],
+        delta_versions: dict[str, int] | None = None,
     ) -> dict[str, Any]:
         acc_agg = accepted_df.agg(
             F.sum(F.when(F.col("is_suspicious"), 1).otherwise(0)).alias("suspicious"),
@@ -405,8 +436,9 @@ class SparkSilverJob:
         for entry in per_link.values():
             entry["total_rows"] = entry["accepted_rows"] + entry["quarantined_rows"]
 
-        return {
+        report = {
             "engine": "spark",
+            "format": self.output_format,
             "run_id": run_id,
             "executed_at_utc": executed_at_utc.isoformat(),
             "bronze_source_dir": _to_posix_path(self.bronze_source_dir, self.project_root),
@@ -439,6 +471,9 @@ class SparkSilverJob:
                 "quarantine_parquet_files": quarantine_files,
             },
         }
+        if delta_versions is not None:
+            report["delta_versions"] = delta_versions
+        return report
 
     def run(self) -> dict[str, Any]:
         """Execute PySpark Silver job with staging, atomic swap, and quality reporting."""
@@ -488,33 +523,58 @@ class SparkSilverJob:
                     f"accepted={accepted_count}, quarantined={quarantined_count}"
                 )
 
-            staging_root = self.spark_cfg.silver_dir / f".staging_{run_id}"
-            staged_traffic = staging_root / "traffic_speeds"
-            staged_quarantine = staging_root / "quarantine"
-
             try:
-                silver_files = _write_hive_partitioned_parquet(accepted_df, staged_traffic)
-                quarantine_files = _write_hive_partitioned_parquet(quarantined_df, staged_quarantine)
+                if self.output_format == "delta":
+                    silver_files, traffic_ver = _write_delta_table(
+                        spark, accepted_df, self.silver_traffic_dir
+                    )
+                    quarantine_files, quar_ver = _write_delta_table(
+                        spark, quarantined_df, self.silver_quarantine_dir
+                    )
+                    report = self._build_quality_report(
+                        run_id=run_id,
+                        executed_at_utc=executed_at,
+                        bronze_files=bronze_files,
+                        deduped_df=deduped_df,
+                        accepted_df=accepted_df,
+                        quarantined_df=quarantined_df,
+                        input_rows=input_rows,
+                        accepted_count=accepted_count,
+                        quarantined_count=quarantined_count,
+                        silver_files=silver_files,
+                        quarantine_files=quarantine_files,
+                        delta_versions={"traffic_speeds": traffic_ver, "quarantine": quar_ver},
+                    )
+                else:
+                    staging_root = self.spark_cfg.silver_dir / f".staging_{run_id}"
+                    staged_traffic = staging_root / "traffic_speeds"
+                    staged_quarantine = staging_root / "quarantine"
+                    try:
+                        silver_files = _write_hive_partitioned_parquet(accepted_df, staged_traffic)
+                        quarantine_files = _write_hive_partitioned_parquet(
+                            quarantined_df, staged_quarantine
+                        )
 
-                report = self._build_quality_report(
-                    run_id=run_id,
-                    executed_at_utc=executed_at,
-                    bronze_files=bronze_files,
-                    deduped_df=deduped_df,
-                    accepted_df=accepted_df,
-                    quarantined_df=quarantined_df,
-                    input_rows=input_rows,
-                    accepted_count=accepted_count,
-                    quarantined_count=quarantined_count,
-                    silver_files=silver_files,
-                    quarantine_files=quarantine_files,
-                )
+                        report = self._build_quality_report(
+                            run_id=run_id,
+                            executed_at_utc=executed_at,
+                            bronze_files=bronze_files,
+                            deduped_df=deduped_df,
+                            accepted_df=accepted_df,
+                            quarantined_df=quarantined_df,
+                            input_rows=input_rows,
+                            accepted_count=accepted_count,
+                            quarantined_count=quarantined_count,
+                            silver_files=silver_files,
+                            quarantine_files=quarantine_files,
+                        )
 
-                _swap_dataset_dir(staged_traffic, self.silver_traffic_dir)
-                _swap_dataset_dir(staged_quarantine, self.silver_quarantine_dir)
+                        _swap_dataset_dir(staged_traffic, self.silver_traffic_dir)
+                        _swap_dataset_dir(staged_quarantine, self.silver_quarantine_dir)
+                    finally:
+                        if staging_root.exists():
+                            shutil.rmtree(staging_root)
             finally:
-                if staging_root.exists():
-                    shutil.rmtree(staging_root)
                 deduped_df.unpersist()
                 accepted_df.unpersist()
                 quarantined_df.unpersist()
@@ -539,9 +599,15 @@ class SparkSilverJob:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run UrbanFlow PySpark Silver transformation.")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--format",
+        choices=["delta", "parquet"],
+        default=None,
+        help="Output format override (default from configs/spark.yaml).",
+    )
+    args = parser.parse_args(argv)
 
-    spark_cfg = load_spark_config()
+    spark_cfg = load_spark_config(output_format=args.format)
     configure_logging(spark_cfg.base.log_level)
     job = SparkSilverJob(spark_cfg)
     job.run()

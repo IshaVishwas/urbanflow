@@ -1,2 +1,4 @@
 output_root: "data/spark"
-shuffle_partitions: 8
+delta_output_root: "data/delta"
+output_format: "delta"
+shuffle_partitions: 16

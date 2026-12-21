@@ -434,6 +434,34 @@ def _write_partitioned_single_file(
     return sorted(p.relative_to(target_root).as_posix() for p in target_root.rglob("*.parquet"))
 
 
+def _write_delta_table_single_file(
+    spark: SparkSession,
+    df: DataFrame,
+    target_root: Path,
+    partition_cols: list[str],
+    year_expr: Column | None = None,
+) -> tuple[list[str], int]:
+    """Write DataFrame as a Delta table repartitioned by partition_cols and return (files, version)."""
+    target_root.mkdir(parents=True, exist_ok=True)
+    out_df = df.withColumn("year", year_expr) if year_expr is not None else df
+    (
+        out_df.repartition(*partition_cols)
+        .write.format("delta")
+        .mode("overwrite")
+        .option("overwriteSchema", "true")
+        .partitionBy(*partition_cols)
+        .save(str(target_root))
+    )
+    version_row = spark.sql(f"DESCRIBE HISTORY delta.`{target_root}` LIMIT 1").select("version").first()
+    version = int(version_row["version"]) if version_row is not None else 0
+    files = sorted(
+        p.relative_to(target_root).as_posix()
+        for p in target_root.rglob("*.parquet")
+        if "_delta_log" not in p.parts
+    )
+    return files, version
+
+
 class SparkGoldJob:
     """PySpark Gold analytics job with parity against pandas GoldAnalyticsPipeline."""
 
@@ -443,10 +471,12 @@ class SparkGoldJob:
         spark: SparkSession | None = None,
         project_root: Path | None = None,
         silver_input_dir: Path | None = None,
+        output_format: str | None = None,
     ) -> None:
         self.spark_cfg = spark_cfg
         self.cfg = spark_cfg.base
         self._external_spark = spark
+        self.output_format = (output_format or spark_cfg.output_format).lower()
         self.project_root = (project_root or Path.cwd()).resolve()
         self.silver_traffic_dir = silver_input_dir or (spark_cfg.silver_dir / "traffic_speeds")
         self.gold_baselines_dir = spark_cfg.gold_dir / "segment_baselines"
@@ -467,6 +497,7 @@ class SparkGoldJob:
         hourly_count: int,
         borough_count: int,
         written_files: dict[str, list[str]],
+        delta_versions: dict[str, int] | None = None,
     ) -> dict[str, Any]:
         tier_rows = obs_df.groupBy("baseline_tier").count().collect()
         tier_counts = dict(sorted((str(r["baseline_tier"]), int(r["count"])) for r in tier_rows))
@@ -504,8 +535,9 @@ class SparkGoldJob:
             }
 
         gold_cfg = self.cfg.gold
-        return {
+        report = {
             "engine": "spark",
+            "format": self.output_format,
             "run_id": run_id,
             "executed_at_utc": executed_at_utc.isoformat(),
             "silver_source_dir": _to_posix_path(self.silver_traffic_dir, self.project_root),
@@ -539,6 +571,9 @@ class SparkGoldJob:
             "per_link_summary": per_link_summary,
             "outputs": written_files,
         }
+        if delta_versions is not None:
+            report["delta_versions"] = delta_versions
+        return report
 
     def run(self) -> dict[str, Any]:
         """Execute PySpark Gold analytics, staging, atomic swap, and reporting."""
@@ -559,7 +594,10 @@ class SparkGoldJob:
         spark = self._external_spark or get_spark("urbanflow-gold")
 
         try:
-            raw_silver_df = spark.read.parquet(str(self.silver_traffic_dir))
+            if self.output_format == "delta":
+                raw_silver_df = spark.read.format("delta").load(str(self.silver_traffic_dir))
+            else:
+                raw_silver_df = spark.read.parquet(str(self.silver_traffic_dir))
             obs_base_df = _enrich_time_columns(
                 raw_silver_df.filter((F.col("status_code") == 0) & F.col("speed_mph").isNotNull())
             ).cache()
@@ -580,57 +618,109 @@ class SparkGoldJob:
             hourly_count = hourly_df.count()
             borough_count = borough_df.count()
 
-            staging_root = self.spark_cfg.gold_dir / f".staging_{run_id}"
-            staged_baselines = staging_root / "segment_baselines"
-            staged_observations = staging_root / "observation_congestion"
-            staged_hourly = staging_root / "hourly_segment_metrics"
-            staged_borough = staging_root / "borough_period_metrics"
-
             try:
-                written_files = {
-                    "segment_baselines": _write_partitioned_single_file(
-                        baselines_df, staged_baselines, ["link_id"]
-                    ),
-                    "observation_congestion": _write_partitioned_single_file(
+                if self.output_format == "delta":
+                    b_files, b_ver = _write_delta_table_single_file(
+                        spark, baselines_df, self.gold_baselines_dir, ["link_id"]
+                    )
+                    o_files, o_ver = _write_delta_table_single_file(
+                        spark,
                         obs_congestion_df,
-                        staged_observations,
+                        self.gold_observations_dir,
                         ["link_id", "year"],
                         F.year(F.col("data_as_of_local")).cast("string"),
-                    ),
-                    "hourly_segment_metrics": _write_partitioned_single_file(
+                    )
+                    h_files, h_ver = _write_delta_table_single_file(
+                        spark,
                         hourly_df,
-                        staged_hourly,
+                        self.gold_hourly_dir,
                         ["link_id", "year"],
                         F.substring(F.col("local_date"), 1, 4),
-                    ),
-                    "borough_period_metrics": _write_partitioned_single_file(
+                    )
+                    bo_files, bo_ver = _write_delta_table_single_file(
+                        spark,
                         borough_df,
-                        staged_borough,
+                        self.gold_borough_dir,
                         ["borough", "year"],
                         F.substring(F.col("local_date"), 1, 4),
-                    ),
-                }
+                    )
+                    written_files = {
+                        "segment_baselines": b_files,
+                        "observation_congestion": o_files,
+                        "hourly_segment_metrics": h_files,
+                        "borough_period_metrics": bo_files,
+                    }
+                    report = self._build_gold_report(
+                        run_id=run_id,
+                        executed_at_utc=executed_at,
+                        silver_files=silver_files,
+                        silver_input_rows=silver_input_rows,
+                        baseline_count=baseline_count,
+                        obs_df=obs_congestion_df,
+                        obs_count=obs_count,
+                        hourly_count=hourly_count,
+                        borough_count=borough_count,
+                        written_files=written_files,
+                        delta_versions={
+                            "segment_baselines": b_ver,
+                            "observation_congestion": o_ver,
+                            "hourly_segment_metrics": h_ver,
+                            "borough_period_metrics": bo_ver,
+                        },
+                    )
+                else:
+                    staging_root = self.spark_cfg.gold_dir / f".staging_{run_id}"
+                    staged_baselines = staging_root / "segment_baselines"
+                    staged_observations = staging_root / "observation_congestion"
+                    staged_hourly = staging_root / "hourly_segment_metrics"
+                    staged_borough = staging_root / "borough_period_metrics"
 
-                report = self._build_gold_report(
-                    run_id=run_id,
-                    executed_at_utc=executed_at,
-                    silver_files=silver_files,
-                    silver_input_rows=silver_input_rows,
-                    baseline_count=baseline_count,
-                    obs_df=obs_congestion_df,
-                    obs_count=obs_count,
-                    hourly_count=hourly_count,
-                    borough_count=borough_count,
-                    written_files=written_files,
-                )
+                    try:
+                        written_files = {
+                            "segment_baselines": _write_partitioned_single_file(
+                                baselines_df, staged_baselines, ["link_id"]
+                            ),
+                            "observation_congestion": _write_partitioned_single_file(
+                                obs_congestion_df,
+                                staged_observations,
+                                ["link_id", "year"],
+                                F.year(F.col("data_as_of_local")).cast("string"),
+                            ),
+                            "hourly_segment_metrics": _write_partitioned_single_file(
+                                hourly_df,
+                                staged_hourly,
+                                ["link_id", "year"],
+                                F.substring(F.col("local_date"), 1, 4),
+                            ),
+                            "borough_period_metrics": _write_partitioned_single_file(
+                                borough_df,
+                                staged_borough,
+                                ["borough", "year"],
+                                F.substring(F.col("local_date"), 1, 4),
+                            ),
+                        }
 
-                _swap_dataset_dir(staged_baselines, self.gold_baselines_dir)
-                _swap_dataset_dir(staged_observations, self.gold_observations_dir)
-                _swap_dataset_dir(staged_hourly, self.gold_hourly_dir)
-                _swap_dataset_dir(staged_borough, self.gold_borough_dir)
+                        report = self._build_gold_report(
+                            run_id=run_id,
+                            executed_at_utc=executed_at,
+                            silver_files=silver_files,
+                            silver_input_rows=silver_input_rows,
+                            baseline_count=baseline_count,
+                            obs_df=obs_congestion_df,
+                            obs_count=obs_count,
+                            hourly_count=hourly_count,
+                            borough_count=borough_count,
+                            written_files=written_files,
+                        )
+
+                        _swap_dataset_dir(staged_baselines, self.gold_baselines_dir)
+                        _swap_dataset_dir(staged_observations, self.gold_observations_dir)
+                        _swap_dataset_dir(staged_hourly, self.gold_hourly_dir)
+                        _swap_dataset_dir(staged_borough, self.gold_borough_dir)
+                    finally:
+                        if staging_root.exists():
+                            shutil.rmtree(staging_root)
             finally:
-                if staging_root.exists():
-                    shutil.rmtree(staging_root)
                 obs_base_df.unpersist()
                 pool_df.unpersist()
                 baselines_df.unpersist()
@@ -658,9 +748,15 @@ class SparkGoldJob:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run UrbanFlow PySpark Gold analytics.")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--format",
+        choices=["delta", "parquet"],
+        default=None,
+        help="Output format override (default from configs/spark.yaml).",
+    )
+    args = parser.parse_args(argv)
 
-    spark_cfg = load_spark_config()
+    spark_cfg = load_spark_config(output_format=args.format)
     configure_logging(spark_cfg.base.log_level)
     job = SparkGoldJob(spark_cfg)
     job.run()

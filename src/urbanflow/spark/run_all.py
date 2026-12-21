@@ -14,12 +14,12 @@ from urbanflow.spark.session import get_spark
 from urbanflow.spark.silver_job import SparkSilverJob
 
 
-def run_all() -> dict[str, Any]:
+def run_all(output_format: str | None = None) -> dict[str, Any]:
     """Execute SparkSilverJob then SparkGoldJob sharing one SparkSession."""
-    spark_cfg = load_spark_config()
+    spark_cfg = load_spark_config(output_format=output_format)
     configure_logging(spark_cfg.base.log_level)
 
-    spark = get_spark("urbanflow-spark-pipeline")
+    spark = get_spark("urbanflow-spark-pipeline", delta=(spark_cfg.output_format == "delta"))
     try:
         t0 = time.perf_counter()
         silver_report = SparkSilverJob(spark_cfg, spark=spark).run()
@@ -33,6 +33,9 @@ def run_all() -> dict[str, Any]:
 
     sc = silver_report["counts"]
     gc = gold_report["counts"]
+    print(
+        f"Format: {spark_cfg.output_format} | Output root: {spark_cfg.output_root.as_posix()}"
+    )
     print(
         f"Silver ({silver_sec:.2f}s): "
         f"input={sc['input_rows']} accepted={sc['accepted_rows']} "
@@ -49,9 +52,15 @@ def run_all() -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run UrbanFlow PySpark Silver and Gold pipeline.")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--format",
+        choices=["delta", "parquet"],
+        default=None,
+        help="Output format override (default from configs/spark.yaml).",
+    )
+    args = parser.parse_args(argv)
     try:
-        run_all()
+        run_all(output_format=args.format)
     except Exception as exc:
         print(f"Spark pipeline failed: {exc}", file=sys.stderr)
         return 1

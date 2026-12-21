@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from pyspark.sql import SparkSession
 
 
-def get_spark(app_name: str) -> SparkSession:
+def get_spark(app_name: str, delta: bool = True) -> SparkSession:
     """Build or retrieve a configured SparkSession for UrbanFlow."""
     from pyspark.sql import SparkSession
 
@@ -17,7 +17,7 @@ def get_spark(app_name: str) -> SparkSession:
     driver_memory = os.environ.get("URBANFLOW_SPARK_DRIVER_MEMORY", "3g")
     shuffle_partitions = os.environ.get("URBANFLOW_SPARK_SHUFFLE_PARTITIONS", "16")
 
-    return (
+    builder = (
         SparkSession.builder.appName(app_name)
         .master(master)
         .config("spark.driver.memory", driver_memory)
@@ -25,5 +25,12 @@ def get_spark(app_name: str) -> SparkSession:
         .config("spark.sql.parquet.inferTimestampNTZ.enabled", "true")
         .config("spark.sql.sources.partitionColumnTypeInference.enabled", "false")
         .config("spark.sql.shuffle.partitions", str(shuffle_partitions))
-        .getOrCreate()
     )
+    if delta:
+        builder = builder.config(
+            "spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension"
+        ).config(
+            "spark.sql.catalog.spark_catalog",
+            "org.apache.spark.sql.delta.catalog.DeltaCatalog",
+        )
+    return builder.getOrCreate()

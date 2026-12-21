@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-spark = ["pyspark==4.3.0"]
+spark = ["pyspark==4.3.0", "delta-spark==4.5.0"]
 dev = ["pytest>=8"]
 
 [project.scripts]
