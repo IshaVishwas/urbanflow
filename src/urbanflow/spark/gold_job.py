@@ -176,26 +176,51 @@ def _evaluate_observations(
 
     min_med = gold_cfg.min_baseline_speed_mph
 
-    dow_stats = _compute_tier_episode_stats(
-        obs_df,
-        pool_df,
-        ["link_id", "day_of_week", "hour_of_day"],
-        F.col("e.episode") != F.col("p.episode"),
-        gold_cfg.min_samples_dow_hour,
-        "dh",
-    ).filter(F.col("dh_med") >= F.lit(min_med))
+    # Cascade baseline tiers: compute link_dow_hour for all episodes, then link_hour
+    # only for episodes not resolved by link_dow_hour, and link_overall only for
+    # episodes still unresolved after link_hour.
+    distinct_episodes = obs_df.select(
+        "link_id", "local_date", "day_of_week", "hour_of_day", "episode"
+    ).distinct().cache()
 
-    hour_stats = _compute_tier_episode_stats(
-        obs_df,
-        pool_df,
-        ["link_id", "hour_of_day"],
-        F.col("e.episode") != F.col("p.episode"),
-        gold_cfg.min_samples_hour_of_day,
-        "hr",
-    ).filter(F.col("hr_med") >= F.lit(min_med))
+    dow_stats = (
+        _compute_tier_episode_stats(
+            distinct_episodes,
+            pool_df,
+            ["link_id", "day_of_week", "hour_of_day"],
+            F.col("e.episode") != F.col("p.episode"),
+            gold_cfg.min_samples_dow_hour,
+            "b",
+        )
+        .filter(F.col("b_med") >= F.lit(min_med))
+        .withColumn("baseline_tier", F.lit("link_dow_hour"))
+        .cache()
+    )
+
+    after_dow = distinct_episodes.join(
+        dow_stats, on=["link_id", "day_of_week", "hour_of_day", "episode"], how="left_anti"
+    ).cache()
+
+    hour_stats = (
+        _compute_tier_episode_stats(
+            after_dow,
+            pool_df,
+            ["link_id", "hour_of_day"],
+            F.col("e.episode") != F.col("p.episode"),
+            gold_cfg.min_samples_hour_of_day,
+            "b",
+        )
+        .filter(F.col("b_med") >= F.lit(min_med))
+        .withColumn("baseline_tier", F.lit("link_hour"))
+        .cache()
+    )
+
+    after_hour = after_dow.join(
+        hour_stats, on=["link_id", "hour_of_day", "episode"], how="left_anti"
+    ).cache()
 
     overall_date = _compute_tier_episode_stats(
-        obs_df,
+        after_hour,
         pool_df,
         ["link_id"],
         F.col("e.local_date") != F.col("p.local_date"),
@@ -203,7 +228,7 @@ def _evaluate_observations(
         "ov_d",
     )
     overall_ep = _compute_tier_episode_stats(
-        obs_df,
+        after_hour,
         pool_df,
         ["link_id"],
         F.col("e.episode") != F.col("p.episode"),
@@ -211,44 +236,55 @@ def _evaluate_observations(
         "ov_e",
     )
 
-    overall_keys = obs_df.select("link_id", "episode").distinct()
     overall_stats = (
-        overall_keys.join(overall_date, on=["link_id", "episode"], how="left")
+        after_hour.select("link_id", "episode")
+        .distinct()
+        .join(overall_date, on=["link_id", "episode"], how="left")
         .join(overall_ep, on=["link_id", "episode"], how="left")
-        .withColumn("ov_cnt", F.coalesce(F.col("ov_d_cnt"), F.col("ov_e_cnt")))
-        .withColumn("ov_med", F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_med")).otherwise(F.col("ov_e_med")))
-        .withColumn("ov_p25", F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_p25")).otherwise(F.col("ov_e_p25")))
-        .withColumn("ov_p75", F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_p75")).otherwise(F.col("ov_e_p75")))
-        .withColumn("ov_iqr", F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_iqr")).otherwise(F.col("ov_e_iqr")))
-        .filter(F.col("ov_cnt").isNotNull() & (F.col("ov_med") >= F.lit(min_med)))
-        .select("link_id", "episode", "ov_cnt", "ov_med", "ov_p25", "ov_p75", "ov_iqr")
-    )
-
-    joined = (
-        obs_df.join(dow_stats, on=["link_id", "day_of_week", "hour_of_day", "episode"], how="left")
-        .join(hour_stats, on=["link_id", "hour_of_day", "episode"], how="left")
-        .join(overall_stats, on=["link_id", "episode"], how="left")
-    )
-
-    tier_col = (
-        F.when(F.col("dh_cnt").isNotNull(), F.lit("link_dow_hour"))
-        .when(F.col("hr_cnt").isNotNull(), F.lit("link_hour"))
-        .when(F.col("ov_cnt").isNotNull(), F.lit("link_overall"))
-        .otherwise(F.lit("insufficient_history"))
-    )
-
-    def _pick(suffix: str) -> Column:
-        return (
-            F.when(F.col("dh_cnt").isNotNull(), F.col(f"dh_{suffix}"))
-            .when(F.col("hr_cnt").isNotNull(), F.col(f"hr_{suffix}"))
-            .when(F.col("ov_cnt").isNotNull(), F.col(f"ov_{suffix}"))
+        .withColumn("b_cnt", F.coalesce(F.col("ov_d_cnt"), F.col("ov_e_cnt")))
+        .withColumn(
+            "b_med",
+            F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_med")).otherwise(F.col("ov_e_med")),
         )
+        .withColumn(
+            "b_p25",
+            F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_p25")).otherwise(F.col("ov_e_p25")),
+        )
+        .withColumn(
+            "b_p75",
+            F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_p75")).otherwise(F.col("ov_e_p75")),
+        )
+        .withColumn(
+            "b_iqr",
+            F.when(F.col("ov_d_cnt").isNotNull(), F.col("ov_d_iqr")).otherwise(F.col("ov_e_iqr")),
+        )
+        .filter(F.col("b_cnt").isNotNull() & (F.col("b_med") >= F.lit(min_med)))
+        .withColumn("baseline_tier", F.lit("link_overall"))
+    )
 
-    med_raw = _pick("med")
-    p25_raw = _pick("p25")
-    p75_raw = _pick("p75")
-    iqr_raw = _pick("iqr")
-    cnt_col = F.coalesce(_pick("cnt"), F.lit(0)).cast("long")
+    ep_cols = ["link_id", "episode", "baseline_tier", "b_cnt", "b_med", "b_p25", "b_p75", "b_iqr"]
+    episode_baselines = (
+        dow_stats.select(*ep_cols)
+        .unionByName(hour_stats.select(*ep_cols))
+        .unionByName(overall_stats.select(*ep_cols))
+        .cache()
+    )
+    episode_baselines.count()
+
+    distinct_episodes.unpersist()
+    dow_stats.unpersist()
+    after_dow.unpersist()
+    hour_stats.unpersist()
+    after_hour.unpersist()
+
+    joined = obs_df.join(episode_baselines, on=["link_id", "episode"], how="left")
+
+    tier_col = F.coalesce(F.col("baseline_tier"), F.lit("insufficient_history"))
+    med_raw = F.col("b_med")
+    p25_raw = F.col("b_p25")
+    p75_raw = F.col("b_p75")
+    iqr_raw = F.col("b_iqr")
+    cnt_col = F.coalesce(F.col("b_cnt"), F.lit(0)).cast("long")
 
     has_base = tier_col != F.lit("insufficient_history")
     speed = F.col("speed_mph")

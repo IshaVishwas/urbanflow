@@ -74,18 +74,25 @@ def _make_bronze_row(
     }
 
 
+def _copy_pilot_bronze(src_bronze: Path, dst_bronze: Path, source_name: str, link_ids: list[str]) -> None:
+    for lid in link_ids:
+        src_link = src_bronze / source_name / lid
+        if src_link.exists():
+            shutil.copytree(src_link, dst_bronze / source_name / lid)
+
+
 @pytest.mark.spark
 def test_silver_parity_on_pilot_bronze_copy(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
     src_bronze = Path("data") / "bronze"
 
     pandas_data_dir = tmp_path / "pandas_data"
-    shutil.copytree(src_bronze, pandas_data_dir / "bronze")
+    _copy_pilot_bronze(src_bronze, pandas_data_dir / "bronze", base_cfg.source.name, base_cfg.pilot.link_ids)
     pandas_cfg = replace(base_cfg, data_dir=pandas_data_dir)
     pandas_report = SilverTransformer(pandas_cfg).run()
 
     spark_data_dir = tmp_path / "spark_data"
-    shutil.copytree(src_bronze, spark_data_dir / "bronze")
+    _copy_pilot_bronze(src_bronze, spark_data_dir / "bronze", base_cfg.source.name, base_cfg.pilot.link_ids)
     spark_base_cfg = replace(base_cfg, data_dir=spark_data_dir)
     spark_cfg = SparkConfig(
         output_root=spark_data_dir / "spark",

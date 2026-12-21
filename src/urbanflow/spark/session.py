@@ -14,11 +14,13 @@ def get_spark(app_name: str) -> SparkSession:
     from pyspark.sql import SparkSession
 
     master = os.environ.get("URBANFLOW_SPARK_MASTER", "local[*]")
-    shuffle_partitions = os.environ.get("URBANFLOW_SPARK_SHUFFLE_PARTITIONS", "8")
+    driver_memory = os.environ.get("URBANFLOW_SPARK_DRIVER_MEMORY", "3g")
+    shuffle_partitions = os.environ.get("URBANFLOW_SPARK_SHUFFLE_PARTITIONS", "16")
 
     return (
         SparkSession.builder.appName(app_name)
         .master(master)
+        .config("spark.driver.memory", driver_memory)
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.parquet.inferTimestampNTZ.enabled", "true")
         .config("spark.sql.sources.partitionColumnTypeInference.enabled", "false")
