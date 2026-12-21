@@ -1,0 +1,515 @@
+generated_at_utc: '2026-12-21T15:21:58.915143+00:00'
+selection_rules:
+  window_start: '2026-11-01T00:00:00'
+  window_end: '2026-11-30T23:59:59.999'
+  expected_rows_per_month: 8640
+  min_total_rows_ratio: 0.7
+  min_total_rows: 6048
+  min_valid_share: 0.5
+links:
+- link_id: '4616300'
+  borough: Queens
+  link_name: VWE N MP8.64 (Exit 13 Northern Blvd) - Whitestone Expwy Exit 14 (Linden
+    Pl)
+  total_rows: 8647
+  valid_rows: 8645
+  valid_share: 0.9998
+- link_id: '4616299'
+  borough: Queens
+  link_name: VWE N MP6.39 (Exit 11 Jewel Ave) - MP8.65 (Exit 13 Northern Blvd)
+  total_rows: 8647
+  valid_rows: 8645
+  valid_share: 0.9998
+- link_id: '4616239'
+  borough: Queens
+  link_name: Whitestone Expwy S Exit 14 (Linden Pl) - VWE S MP8.65 (Exit 13 Northern
+    Blvd)
+  total_rows: 8645
+  valid_rows: 8641
+  valid_share: 0.9995
+- link_id: '4616241'
+  borough: Queens
+  link_name: VWE S MP8.65 (Exit 13 Northern Blvd) - MP6.39 (Exit 11 Jewel Ave)
+  total_rows: 8645
+  valid_rows: 8639
+  valid_share: 0.9993
+- link_id: '4456500'
+  borough: Queens
+  link_name: Whitestone Expwy N Exit 14 (Linden Pl) - BWB N Queens Anchorage
+  total_rows: 8643
+  valid_rows: 8637
+  valid_share: 0.9993
+- link_id: '4616271'
+  borough: Brooklyn
+  link_name: BQE S LEONARD STREET - ATLANTIC AVENUE
+  total_rows: 8645
+  valid_rows: 8634
+  valid_share: 0.9987
+- link_id: '4616357'
+  borough: Queens
+  link_name: Belt Pkwy W JFK Expressway - VWE N Jamaica Ave
+  total_rows: 8647
+  valid_rows: 8632
+  valid_share: 0.9983
+- link_id: '4616312'
+  borough: Queens
+  link_name: BWB S Queens Anchorage - WSE S Exit 14 (Linden Pl)
+  total_rows: 8645
+  valid_rows: 8631
+  valid_share: 0.9984
+- link_id: '4616229'
+  borough: Brooklyn
+  link_name: BQE S - GOW S ALTANTIC AVENUE - 9TH STREET
+  total_rows: 8645
+  valid_rows: 8616
+  valid_share: 0.9966
+- link_id: '4616261'
+  borough: Bronx
+  link_name: BE S Griswold - Castle Hill Avenue
+  total_rows: 8645
+  valid_rows: 8613
+  valid_share: 0.9963
+- link_id: '4616252'
+  borough: Bronx
+  link_name: BRP N WATSON AVENUE - FORDHAM ROAD
+  total_rows: 8645
+  valid_rows: 8612
+  valid_share: 0.9962
+- link_id: '4616247'
+  borough: Bronx
+  link_name: BE N Castle Hill Avenue - Griswold Ave
+  total_rows: 8645
+  valid_rows: 8610
+  valid_share: 0.996
+- link_id: '4616297'
+  borough: Bronx
+  link_name: CBE E CASTLE HILL AVE - BE N WATERBURY AVE
+  total_rows: 8645
+  valid_rows: 8608
+  valid_share: 0.9957
+- link_id: '4620314'
+  borough: Bronx
+  link_name: MDE S HARLEM RIVER PARK - GWB W AMSTERDAM AVENUE UPPER LEVEL
+  total_rows: 8644
+  valid_rows: 8598
+  valid_share: 0.9947
+- link_id: '4362342'
+  borough: Queens
+  link_name: LIE E 84TH ST - 108TH ST
+  total_rows: 8619
+  valid_rows: 8593
+  valid_share: 0.997
+- link_id: '4616220'
+  borough: Brooklyn
+  link_name: GOW N 92ND STREET - 7TH AVENUE
+  total_rows: 8645
+  valid_rows: 8570
+  valid_share: 0.9913
+- link_id: '4616197'
+  borough: Staten Island
+  link_name: SIE E SOUTH AVENUE - RICHMOND AVENUE
+  total_rows: 8645
+  valid_rows: 8569
+  valid_share: 0.9912
+- link_id: '4616253'
+  borough: Bronx
+  link_name: CBE E TAYLOR AVENUE - CASTLE HILL AVENUE
+  total_rows: 8647
+  valid_rows: 8563
+  valid_share: 0.9903
+- link_id: '4616318'
+  borough: Brooklyn
+  link_name: GOW N 7TH AVENUE - 9TH STREET
+  total_rows: 8645
+  valid_rows: 8562
+  valid_share: 0.9904
+- link_id: '4616267'
+  borough: Bronx
+  link_name: CBE W CASTLE HILL AVENUE - TAYLOR AVENUE
+  total_rows: 8647
+  valid_rows: 8558
+  valid_share: 0.9897
+- link_id: '4620331'
+  borough: Bronx
+  link_name: CBE W MORRIS AVE - GWB W AMSTERDAM AVE (U/LVL)
+  total_rows: 8650
+  valid_rows: 8556
+  valid_share: 0.9891
+- link_id: '4616198'
+  borough: Staten Island
+  link_name: WSE N-SIE E SOUTH AVENUE - SOUTH AVENUE
+  total_rows: 8645
+  valid_rows: 8553
+  valid_share: 0.9894
+- link_id: '4620330'
+  borough: Bronx
+  link_name: MDE S HARLEM RIVER PARK - GWB W AMSTERDAM AVENUE LOWER LEVEL
+  total_rows: 8644
+  valid_rows: 8548
+  valid_share: 0.9889
+- link_id: '4616211'
+  borough: Staten Island
+  link_name: SIE W RICHMOND AVENUE - SOUTH AVENUE
+  total_rows: 8645
+  valid_rows: 8538
+  valid_share: 0.9876
+- link_id: '4616194'
+  borough: Staten Island
+  link_name: SIE E WOOLEY AVENUE - BRADLEY AVENUE
+  total_rows: 8645
+  valid_rows: 8536
+  valid_share: 0.9874
+- link_id: '4616199'
+  borough: Staten Island
+  link_name: SIE W - WSE S SOUTH AVENUE - SOUTH AVENUE
+  total_rows: 8645
+  valid_rows: 8535
+  valid_share: 0.9873
+- link_id: '4616226'
+  borough: Brooklyn
+  link_name: GOW S 7TH AVENUE - 92ND STREET
+  total_rows: 8645
+  valid_rows: 8535
+  valid_share: 0.9873
+- link_id: '4616200'
+  borough: Staten Island
+  link_name: WSE S SOUTH AVENUE - VICTORY BOULEVARD
+  total_rows: 8645
+  valid_rows: 8523
+  valid_share: 0.9859
+- link_id: '4616319'
+  borough: Brooklyn
+  link_name: GOW S 9TH STREET - 7TH AVENUE
+  total_rows: 8645
+  valid_rows: 8523
+  valid_share: 0.9859
+- link_id: '4616208'
+  borough: Staten Island
+  link_name: SIE W BRADLEY AVENUE - WOOLEY AVENUE
+  total_rows: 8645
+  valid_rows: 8520
+  valid_share: 0.9855
+- link_id: '4616260'
+  borough: Bronx
+  link_name: BE S CASTLE HILL AVENUE - STRATFORD AVENUE
+  total_rows: 8645
+  valid_rows: 8516
+  valid_share: 0.9851
+- link_id: '4616193'
+  borough: Staten Island
+  link_name: SIE E BRADLEY AVENUE - CLOVE ROAD
+  total_rows: 8645
+  valid_rows: 8512
+  valid_share: 0.9846
+- link_id: '4616246'
+  borough: Bronx
+  link_name: BE N STRATFORD AVENUE - CASTLE HILL AVE
+  total_rows: 8645
+  valid_rows: 8503
+  valid_share: 0.9836
+- link_id: '4616206'
+  borough: Staten Island
+  link_name: SIE W FINGERBOARD ROAD - CLOVE ROAD
+  total_rows: 8645
+  valid_rows: 8502
+  valid_share: 0.9835
+- link_id: '4620332'
+  borough: Bronx
+  link_name: CBE W MORRIS AVE - GWB W AMSTERDAM AVE (L/LVL)
+  total_rows: 8650
+  valid_rows: 8487
+  valid_share: 0.9812
+- link_id: '4575278'
+  borough: Bronx
+  link_name: MDE N VAN CORTLAND PARK - NYST N EXIT 1 (MP.48)
+  total_rows: 8541
+  valid_rows: 8487
+  valid_share: 0.9937
+- link_id: '4616351'
+  borough: Queens
+  link_name: CIP N Hempstead Tpk - LIE
+  total_rows: 8645
+  valid_rows: 8470
+  valid_share: 0.9798
+- link_id: '4616332'
+  borough: Manhattan
+  link_name: FDR S 63rd - 25th St
+  total_rows: 8645
+  valid_rows: 8463
+  valid_share: 0.9789
+- link_id: '4616209'
+  borough: Staten Island
+  link_name: SIE W WOOLEY AVENUE - RICHMOND AVENUE
+  total_rows: 8645
+  valid_rows: 8447
+  valid_share: 0.9771
+- link_id: '4616250'
+  borough: Bronx
+  link_name: HRP N LAFAYETTE AVENUE - E TREMONT AVENUE
+  total_rows: 8645
+  valid_rows: 8437
+  valid_share: 0.9759
+- link_id: '4362251'
+  borough: Queens
+  link_name: LIE WB LITTLE NECK PKWY - NB CVE
+  total_rows: 8616
+  valid_rows: 8437
+  valid_share: 0.9792
+- link_id: '4616201'
+  borough: Staten Island
+  link_name: WSE S VICTORY BOULEVARD - ARDEN AVENUE
+  total_rows: 8645
+  valid_rows: 8428
+  valid_share: 0.9749
+- link_id: '4616213'
+  borough: Staten Island
+  link_name: WSE N ARDEN AVENUE - VICTORY BLVD
+  total_rows: 8645
+  valid_rows: 8423
+  valid_share: 0.9743
+- link_id: '4616212'
+  borough: Staten Island
+  link_name: WSE N VICTORY BLVD - SOUTH AVENUE
+  total_rows: 8645
+  valid_rows: 8417
+  valid_share: 0.9736
+- link_id: '4616228'
+  borough: Bronx
+  link_name: I-87 NYST S Exit 1 - MDE S Van Cortlandt Park
+  total_rows: 8645
+  valid_rows: 8416
+  valid_share: 0.9735
+- link_id: '4616257'
+  borough: Brooklyn
+  link_name: BQE N ATLANTIC AVENUE - LEONARD STREET
+  total_rows: 8645
+  valid_rows: 8378
+  valid_share: 0.9691
+- link_id: '4616223'
+  borough: Brooklyn
+  link_name: GOW N 9TH STREET - ATLANTIC AVENUE
+  total_rows: 8645
+  valid_rows: 8357
+  valid_share: 0.9667
+- link_id: '4616350'
+  borough: Queens
+  link_name: CIP S LIE - Hempstead Tpk
+  total_rows: 8645
+  valid_rows: 8324
+  valid_share: 0.9629
+- link_id: '4616356'
+  borough: Queens
+  link_name: Belt Pkwy W 182nd St - JFK Expressway
+  total_rows: 8645
+  valid_rows: 8227
+  valid_share: 0.9516
+- link_id: '4362244'
+  borough: Queens
+  link_name: CVE NB LIE - WILLETS PT BLVD
+  total_rows: 8616
+  valid_rows: 8198
+  valid_share: 0.9515
+- link_id: '4616202'
+  borough: Staten Island
+  link_name: WSE S ARDEN AVENUE - BLOOMINGDALE ROAD
+  total_rows: 8645
+  valid_rows: 8190
+  valid_share: 0.9474
+- link_id: '4362314'
+  borough: Queens
+  link_name: TNB S Qns Anchorage - CIP S @ TNB
+  total_rows: 8619
+  valid_rows: 8128
+  valid_share: 0.943
+- link_id: '4616214'
+  borough: Staten Island
+  link_name: WSE N BLOOMUINGDALE ROAD - ARDEN AVENUE
+  total_rows: 8645
+  valid_rows: 8067
+  valid_share: 0.9331
+- link_id: '4616354'
+  borough: Queens
+  link_name: Laurelton Pkwy S @ SSP - Belt Pkwy W 182nd St
+  total_rows: 8647
+  valid_rows: 8061
+  valid_share: 0.9322
+- link_id: '4616352'
+  borough: Queens
+  link_name: CIP S Hempstead Tpk - Laurelton Pkwy @ SSP
+  total_rows: 8647
+  valid_rows: 8061
+  valid_share: 0.9322
+- link_id: '4616195'
+  borough: Staten Island
+  link_name: SIE E RICHMOND AVENUE - WOOLEY AVENUE
+  total_rows: 8645
+  valid_rows: 8045
+  valid_share: 0.9306
+- link_id: '4362249'
+  borough: Queens
+  link_name: LIE WB LITTLE NECK PKWY - NB CIP
+  total_rows: 8617
+  valid_rows: 8026
+  valid_share: 0.9314
+- link_id: '4616353'
+  borough: Queens
+  link_name: Laurelton Pkwy N @ SSP - CIP N Hempstead Tpk
+  total_rows: 8647
+  valid_rows: 7889
+  valid_share: 0.9123
+- link_id: '4329507'
+  borough: Manhattan
+  link_name: LINCOLN TUNNEL W NORTH TUBE NY - NJ
+  total_rows: 8644
+  valid_rows: 7855
+  valid_share: 0.9087
+- link_id: '4616203'
+  borough: Staten Island
+  link_name: WSE S BLLOMINGDALE ROAD - TYRELLAN AVENUE
+  total_rows: 8645
+  valid_rows: 7638
+  valid_share: 0.8835
+- link_id: '4456497'
+  borough: Queens
+  link_name: BWB N Queens Anchorage - Toll Plaza
+  total_rows: 8643
+  valid_rows: 7629
+  valid_share: 0.8827
+- link_id: '4616192'
+  borough: Staten Island
+  link_name: SIE E CLOVE ROAD - FINGERBOARD ROAD
+  total_rows: 8645
+  valid_rows: 7569
+  valid_share: 0.8755
+- link_id: '4616298'
+  borough: Queens
+  link_name: VWE N MP4.63 (Exit 6 - Jamaica Ave) - MP6.39 (Exit 11 Jewel Ave)
+  total_rows: 8647
+  valid_rows: 7537
+  valid_share: 0.8716
+- link_id: '4456496'
+  borough: Bronx
+  link_name: BWB S Toll Plaza - Queens Anchorage
+  total_rows: 8643
+  valid_rows: 7522
+  valid_share: 0.8703
+- link_id: '4616329'
+  borough: Manhattan
+  link_name: FDR N 25th - 63rd St
+  total_rows: 8647
+  valid_rows: 7521
+  valid_share: 0.8698
+- link_id: '4616215'
+  borough: Staten Island
+  link_name: WSE N TYRELLAN AVENUE - BLOOMINGDALE ROAD
+  total_rows: 8645
+  valid_rows: 7516
+  valid_share: 0.8694
+- link_id: '4616305'
+  borough: Bronx
+  link_name: BWB N Toll Plaza - HRP N Lafayatte Ave
+  total_rows: 8645
+  valid_rows: 7451
+  valid_share: 0.8619
+- link_id: '4620298'
+  borough: Manhattan
+  link_name: GWB E LOWER LEVEL PLAZA - CBE E LOWER LEVEL AMSTERDAM AVE
+  total_rows: 8648
+  valid_rows: 7420
+  valid_share: 0.858
+- link_id: '4616355'
+  borough: Queens
+  link_name: Belt Pkwy E 182nd St - Laurelton Pkwy N @ SSP
+  total_rows: 8647
+  valid_rows: 7391
+  valid_share: 0.8547
+- link_id: '4456498'
+  borough: Bronx
+  link_name: HRP S Lafayette Ave - BWB S Toll Plaza
+  total_rows: 8643
+  valid_rows: 7140
+  valid_share: 0.8261
+- link_id: '4616333'
+  borough: Manhattan
+  link_name: FDR S 25th St - Catherine Slip
+  total_rows: 8645
+  valid_rows: 6941
+  valid_share: 0.8029
+- link_id: '4616340'
+  borough: Manhattan
+  link_name: BQE N Atlantic Ave - MAN Bridge Manhattan Side
+  total_rows: 8647
+  valid_rows: 6904
+  valid_share: 0.7984
+- link_id: '4616272'
+  borough: Queens
+  link_name: VWE S MP4.63 (Exit 6 Jamaica Ave) - MP2.66 (Exit 2 Roackaway Blvd)
+  total_rows: 8647
+  valid_rows: 6754
+  valid_share: 0.7811
+- link_id: '4616276'
+  borough: Queens
+  link_name: VWE S MP2.66 (Exit 2 Rockaway Blvd) - Belt Pkwy E 182nd St
+  total_rows: 8647
+  valid_rows: 6725
+  valid_share: 0.7777
+- link_id: '4362250'
+  borough: Queens
+  link_name: CVE NB GCP - WILLETS PT BLVD
+  total_rows: 8619
+  valid_rows: 6308
+  valid_share: 0.7319
+- link_id: '4616364'
+  borough: Queens
+  link_name: LIE W 108TH ST - 84TH ST
+  total_rows: 8647
+  valid_rows: 6204
+  valid_share: 0.7175
+- link_id: '4616328'
+  borough: Manhattan
+  link_name: FDR N Catherine Slip - 25th St
+  total_rows: 8647
+  valid_rows: 5942
+  valid_share: 0.6872
+- link_id: '4456506'
+  borough: Queens
+  link_name: TNB S Toll Plaza - Queens Anchorage
+  total_rows: 8645
+  valid_rows: 5845
+  valid_share: 0.6761
+- link_id: '4616259'
+  borough: Queens
+  link_name: VWE S MP6.39 (Exit 11 Jewel Ave) - MP4.63 (Exit 6 Jamaica Ave)
+  total_rows: 8647
+  valid_rows: 5831
+  valid_share: 0.6743
+- link_id: '4616339'
+  borough: Manhattan
+  link_name: BQE N Atlantic Ave - BKN Bridge Manhattan Side
+  total_rows: 8647
+  valid_rows: 5782
+  valid_share: 0.6687
+- link_id: '4616342'
+  borough: Manhattan
+  link_name: BKN Bridge Manhattan Side - FDR N Catherine Slip
+  total_rows: 8647
+  valid_rows: 5782
+  valid_share: 0.6687
+- link_id: '4616310'
+  borough: Bronx
+  link_name: CBE AMSTERDAM AVE (L/LVL) - MORRIS AVE
+  total_rows: 8647
+  valid_rows: 5766
+  valid_share: 0.6668
+- link_id: '4616309'
+  borough: Bronx
+  link_name: CBE E AMSTERDAM AVE(U/LVL) - MORRIS AVE
+  total_rows: 8647
+  valid_rows: 5554
+  valid_share: 0.6423
+- link_id: '4616266'
+  borough: Bronx
+  link_name: BRP S FORDHAM ROAD - WATSON AVENUE
+  total_rows: 8645
+  valid_rows: 4696
+  valid_share: 0.5432
