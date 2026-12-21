@@ -267,7 +267,7 @@ def _write_hive_partitioned_parquet(df: DataFrame, target_root: Path) -> list[st
     with_year = df.withColumn(
         "year",
         F.coalesce(F.year(F.col("data_as_of_local")).cast("string"), F.lit("unknown")),
-    )
+    ).repartition("link_id", "year")
     with_year.write.mode("overwrite").partitionBy("link_id", "year").parquet(str(target_root))
     return sorted(p.relative_to(target_root).as_posix() for p in target_root.rglob("*.parquet"))
 
