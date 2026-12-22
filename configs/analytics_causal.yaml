@@ -1,0 +1,21 @@
+causal:
+  # Lookback windows (strictly before observation's local_date)
+  dow_hour_lookback_days: 56   # 8 weeks
+  min_samples_dow_hour: 6
+  hour_lookback_days: 14       # 14 days
+  min_samples_hour_of_day: 10
+  overall_lookback_days: 28    # 28 days
+  min_samples_link_overall: 20
+  min_baseline_speed_mph: 1.0
+  exclude_zero_speed_from_baseline: true
+
+  congestion_thresholds:
+    moderate_reduction_pct: 20.0
+    heavy_reduction_pct: 40.0
+    severe_reduction_pct: 60.0
+
+  severity_weights:
+    reduction_pct_weight: 0.70
+    iqr_z_weight: 0.30
+    iqr_z_cap: 4.0
+    iqr_floor_mph: 2.0
