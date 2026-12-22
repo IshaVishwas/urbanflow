@@ -99,6 +99,7 @@ def _make_silver_crash(
         "2026-10-15",
         "12:00",
         datetime(2026, 10, 16, 0, 0, tzinfo=timezone.utc),
+        None,
         "b1",
         "h9gi-nx95",
         "s1",

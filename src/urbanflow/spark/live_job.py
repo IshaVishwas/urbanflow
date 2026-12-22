@@ -17,6 +17,7 @@ from urbanflow.ingestion.bronze_writer import BRONZE_ARROW_SCHEMA, atomic_write_
 from urbanflow.logging_setup import configure_logging
 from urbanflow.spark.causal_scoring_job import CausalScoringJob, load_causal_config
 from urbanflow.spark.config import SparkConfig, load_spark_config
+from urbanflow.spark.crash_silver_job import CrashSilverJob
 from urbanflow.spark.run_all import PROCESSED_BATCHES_SCHEMA
 from urbanflow.spark.session import get_spark
 from urbanflow.spark.silver_job import SparkSilverJob, _arrow_schema_to_spark
@@ -80,6 +81,14 @@ def run_live_job(
             full=False, batch_ids=batch_ids, validate=False
         )
 
+        crash_cdc_summary = None
+        crashes_bronze_dir = cfg.base.bronze_dir / "nyc_crashes"
+        if crashes_bronze_dir.exists() and any(crashes_bronze_dir.rglob("*.parquet")):
+            crash_res = CrashSilverJob(
+                cfg, spark=active_spark, project_root=root, cdc_mode=True
+            ).run()
+            crash_cdc_summary = crash_res.get("cdc_summary")
+
         # Record only in live_processed_batches (never in _meta/processed_batches)
         live_meta_dir = cfg.output_root / "_meta" / "live_processed_batches"
         live_meta_dir.mkdir(parents=True, exist_ok=True)
@@ -99,6 +108,7 @@ def run_live_job(
             "silver_accepted": int(sc["accepted_rows"]),
             "silver_quarantined": int(sc["quarantined_rows"]),
             "causal_scored": int(causal_res["scored_rows"]),
+            "crash_cdc": crash_cdc_summary,
             "elapsed_seconds": elapsed,
         }
         if status_file:

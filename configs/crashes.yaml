@@ -8,3 +8,4 @@ source:
     max_attempts: 6
     base_backoff_seconds: 2.0
     max_backoff_seconds: 30.0
+analysis_start: "2026-09-01"

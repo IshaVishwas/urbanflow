@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -12,17 +13,123 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from urbanflow.config import SocrataSourceConfig, load_config
 from urbanflow.ingestion.backfill import load_active_links
-from urbanflow.ingestion.bronze_writer import BronzeParquetWriter, atomic_write_json
-from urbanflow.ingestion.crash_loader import _write_crash_page, load_crash_source_config
+from urbanflow.ingestion.bronze_writer import BRONZE_ARROW_SCHEMA, atomic_write_json
+from urbanflow.ingestion.crash_loader import (
+    CRASH_BRONZE_ARROW_SCHEMA,
+    CRASH_SOURCE_COLUMNS,
+    load_crash_source_config,
+)
 from urbanflow.ingestion.socrata_client import SocrataClient
 from urbanflow.logging_setup import configure_logging
 
 LOGGER = logging.getLogger("urbanflow.ingestion.live_loader")
 NY_TZ = ZoneInfo("America/New_York")
+
+TRAFFIC_SOURCE_COLUMNS = [
+    f.name
+    for f in BRONZE_ARROW_SCHEMA
+    if f.name not in ("socrata_row_id", "ingested_at_utc", "batch_id", "source_dataset_id")
+]
+
+TRAFFIC_LIVE_ARROW_SCHEMA = pa.schema(
+    list(BRONZE_ARROW_SCHEMA) + [pa.field("source_updated_at", pa.string())]
+)
+CRASH_LIVE_ARROW_SCHEMA = pa.schema(
+    list(CRASH_BRONZE_ARROW_SCHEMA) + [pa.field("source_updated_at", pa.string())]
+)
+
+
+def _write_traffic_live_page(
+    records: list[dict[str, Any]],
+    bronze_root: Path,
+    source_name: str,
+    link_id: str,
+    batch_id: str,
+    page_seq: int,
+    dataset_id: str,
+    ingested_at: datetime,
+) -> list[Path]:
+    """Write traffic live records partitioned by <link_id>/<year>/ including source_updated_at."""
+    by_year: dict[str, list[dict[str, Any]]] = {}
+    for rec in records:
+        raw_ts = str(rec.get("data_as_of") or "")
+        year = raw_ts[:4] if len(raw_ts) >= 4 and raw_ts[:4].isdigit() else "unknown"
+        by_year.setdefault(year, []).append(rec)
+
+    written: list[Path] = []
+    for year, recs in by_year.items():
+        target_dir = bronze_root / source_name / link_id / year
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target_path = target_dir / f"part-{batch_id}-{page_seq:05d}.parquet"
+        tmp_path = target_dir / f".part-{batch_id}-{page_seq:05d}.parquet.tmp"
+
+        cols: dict[str, list[Any]] = {c: [] for c in TRAFFIC_SOURCE_COLUMNS}
+        socrata_ids, ingested_list, batch_list, ds_list, upd_list = [], [], [], [], []
+        for rec in recs:
+            for c in TRAFFIC_SOURCE_COLUMNS:
+                v = rec.get(c)
+                cols[c].append(str(v) if v is not None else None)
+            socrata_ids.append(str(rec.get(":id") or ""))
+            ingested_list.append(ingested_at)
+            batch_list.append(batch_id)
+            ds_list.append(dataset_id)
+            upd_list.append(str(rec[":updated_at"]) if rec.get(":updated_at") is not None else None)
+
+        arrays = [pa.array(cols[c], type=pa.string()) for c in TRAFFIC_SOURCE_COLUMNS] + [
+            pa.array(socrata_ids, type=pa.string()),
+            pa.array(ingested_list, type=pa.timestamp("us", tz="UTC")),
+            pa.array(batch_list, type=pa.string()),
+            pa.array(ds_list, type=pa.string()),
+            pa.array(upd_list, type=pa.string()),
+        ]
+        pq.write_table(pa.Table.from_arrays(arrays, schema=TRAFFIC_LIVE_ARROW_SCHEMA), tmp_path, compression="snappy")
+        os.replace(tmp_path, target_path)
+        written.append(target_path)
+    return written
+
+
+def _write_crash_live_page(
+    records: list[dict[str, Any]],
+    month_dir: Path,
+    batch_id: str,
+    page_seq: int,
+    dataset_id: str,
+    ingested_at: datetime,
+) -> Path:
+    """Write crash live records including raw_json and source_updated_at."""
+    month_dir.mkdir(parents=True, exist_ok=True)
+    target_path = month_dir / f"part-{batch_id}-{page_seq:05d}.parquet"
+    tmp_path = month_dir / f".part-{batch_id}-{page_seq:05d}.parquet.tmp"
+
+    cols: dict[str, list[Any]] = {c: [] for c in CRASH_SOURCE_COLUMNS}
+    raw_jsons, socrata_ids, ingested_list, batch_list, ds_list, upd_list = [], [], [], [], [], []
+    for rec in records:
+        for c in CRASH_SOURCE_COLUMNS:
+            v = rec.get(c)
+            cols[c].append(str(v) if v is not None else None)
+        raw_jsons.append(json.dumps(rec, sort_keys=True, default=str))
+        socrata_ids.append(str(rec.get(":id") or ""))
+        ingested_list.append(ingested_at)
+        batch_list.append(batch_id)
+        ds_list.append(dataset_id)
+        upd_list.append(str(rec[":updated_at"]) if rec.get(":updated_at") is not None else None)
+
+    arrays = [pa.array(cols[c], type=pa.string()) for c in CRASH_SOURCE_COLUMNS] + [
+        pa.array(raw_jsons, type=pa.string()),
+        pa.array(socrata_ids, type=pa.string()),
+        pa.array(ingested_list, type=pa.timestamp("us", tz="UTC")),
+        pa.array(batch_list, type=pa.string()),
+        pa.array(ds_list, type=pa.string()),
+        pa.array(upd_list, type=pa.string()),
+    ]
+    pq.write_table(pa.Table.from_arrays(arrays, schema=CRASH_LIVE_ARROW_SCHEMA), tmp_path, compression="snappy")
+    os.replace(tmp_path, target_path)
+    return target_path
 
 
 def _read_delta_max_local_ts(table_dir: Path, col_name: str) -> datetime | None:
@@ -54,11 +161,8 @@ def _read_delta_max_local_ts(table_dir: Path, col_name: str) -> datetime | None:
 
 
 def _ny_naive_to_utc_iso(dt: datetime) -> str:
-    if dt.tzinfo is None:
-        aware = dt.replace(tzinfo=NY_TZ)
-    else:
-        aware = dt.astimezone(NY_TZ)
-    return aware.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    aware = dt.replace(tzinfo=NY_TZ) if dt.tzinfo is None else dt.astimezone(NY_TZ)
+    return aware.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def _parse_iso_utc(value: str) -> datetime:
@@ -71,8 +175,8 @@ def _parse_iso_utc(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _format_socrata_ts(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+def _format_socrata_ts_ms(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def _combine_crash_event_iso(rec: dict[str, Any]) -> str | None:
@@ -114,6 +218,16 @@ def init_watermark_from_silver(source: str, delta_root: Path) -> str:
     raise ValueError(f"Unknown source: {source!r}")
 
 
+def build_watermark_filter(wm_value: str, reconcile_hours: float | None = None) -> tuple[str, str]:
+    """Build SoQL :updated_at filter: fast path (> wm + 1ms) or safety-net reconcile (>= wm - N hours)."""
+    wm_dt = _parse_iso_utc(wm_value)
+    if reconcile_hours is not None and reconcile_hours > 0:
+        cutoff = _format_socrata_ts_ms(wm_dt - timedelta(hours=reconcile_hours))
+        return f":updated_at >= '{cutoff}'", "reconcile"
+    cutoff = _format_socrata_ts_ms(wm_dt + timedelta(milliseconds=1))
+    return f":updated_at > '{cutoff}'", "fast"
+
+
 def run_live_loader(
     source: str,
     client: SocrataClient,
@@ -121,33 +235,28 @@ def run_live_loader(
     bronze_dir: Path,
     delta_root: Path,
     link_ids: list[str] | None = None,
-    overlap_hours: float = 0.0,
+    reconcile_hours: float | None = None,
     page_size: int = 5000,
 ) -> dict[str, Any]:
-    """Fetch rows newer than (watermark - overlap), write Bronze, and advance watermark on success."""
+    """Fetch rows newer than (watermark + 1ms) or reconcile window, write Bronze with source_updated_at."""
     wm_path = bronze_dir / "_watermarks" / f"{source}.json"
+    existing_state: dict[str, Any] = {}
     if wm_path.exists():
-        wm_state = json.loads(wm_path.read_text(encoding="utf-8"))
-        wm_before = str(wm_state["value"])
+        existing_state = json.loads(wm_path.read_text(encoding="utf-8"))
+        wm_before = str(existing_state["value"])
     else:
         wm_before = init_watermark_from_silver(source, delta_root)
         print(f"Initialized {source} watermark from Silver: {wm_before}")
 
-    cutoff_dt = _parse_iso_utc(wm_before) - timedelta(hours=overlap_hours)
-    cutoff_str = _format_socrata_ts(cutoff_dt)
+    ts_filter, mode_used = build_watermark_filter(wm_before, reconcile_hours=reconcile_hours)
 
     if source == "traffic":
         if not link_ids:
             raise ValueError("link_ids must be provided for traffic live_loader")
         quoted_links = ", ".join(f"'{lid.replace(chr(39), chr(39)*2)}'" for lid in link_ids)
-        where_clause = f":updated_at > '{cutoff_str}' AND link_id IN ({quoted_links})"
-        writer = BronzeParquetWriter(
-            bronze_root=bronze_dir,
-            source_name=source_cfg.name,
-            dataset_id=source_cfg.dataset_id,
-        )
+        where_clause = f"{ts_filter} AND link_id IN ({quoted_links})"
     elif source == "crashes":
-        where_clause = f":updated_at > '{cutoff_str}'"
+        where_clause = ts_filter
         crashes_bronze_dir = bronze_dir / source_cfg.name
     else:
         raise ValueError(f"Unknown source: {source!r}")
@@ -180,11 +289,14 @@ def run_live_loader(
                 if evt and (max_event_seen is None or str(evt) > max_event_seen):
                     max_event_seen = str(evt)
             for lid, recs in by_link.items():
-                writer.write_page(
+                _write_traffic_live_page(
                     records=recs,
+                    bronze_root=bronze_dir,
+                    source_name=source_cfg.name,
                     link_id=lid,
                     batch_id=batch_id,
                     page_seq=page_seq,
+                    dataset_id=source_cfg.dataset_id,
                     ingested_at=started_at,
                 )
         else:
@@ -202,7 +314,7 @@ def run_live_loader(
             for month_key, recs in by_month.items():
                 seq = crash_seq_by_month.get(month_key, 0) + 1
                 crash_seq_by_month[month_key] = seq
-                _write_crash_page(
+                _write_crash_live_page(
                     records=recs,
                     month_dir=crashes_bronze_dir / month_key,
                     batch_id=batch_id,
@@ -219,11 +331,13 @@ def run_live_loader(
         wm_after = max_wm_seen
 
     new_state = {
+        **existing_state,
         "field": ":updated_at",
         "value": wm_after,
         "updated_at_utc": datetime.now(timezone.utc).isoformat(),
         "last_batch_id": batch_id,
         "rows_last_run": total_rows,
+        "last_mode": mode_used,
     }
     atomic_write_json(wm_path, new_state)
 
@@ -234,6 +348,7 @@ def run_live_loader(
 
     return {
         "source": source,
+        "mode": mode_used,
         "batch_id": batch_id,
         "new_rows": total_rows,
         "watermark_before": wm_before,
@@ -247,7 +362,12 @@ def run_live_loader(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run watermark-based live Bronze loader.")
     parser.add_argument("--source", required=True, choices=["traffic", "crashes"])
-    parser.add_argument("--overlap-hours", type=float, default=0.0, help="Overlap window in hours (default 0 for :updated_at).")
+    parser.add_argument(
+        "--reconcile-hours",
+        type=float,
+        default=None,
+        help="Optional safety-net lookback hours using >= (e.g. 6 for daily reconciliation).",
+    )
     parser.add_argument("--page-size", type=int, default=5000)
     parser.add_argument("--links-file", default="configs/links_active.yaml")
     parser.add_argument("--status-file", default=None)
@@ -276,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
             bronze_dir=cfg.bronze_dir,
             delta_root=delta_root,
             link_ids=link_ids,
-            overlap_hours=args.overlap_hours,
+            reconcile_hours=args.reconcile_hours,
             page_size=args.page_size,
         )
 
@@ -284,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
         atomic_write_json(Path(args.status_file), summary)
 
     print(
-        f"live_loader [{args.source}]: new_rows={summary['new_rows']} | "
+        f"live_loader [{args.source}/{summary['mode']}]: new_rows={summary['new_rows']} | "
         f"wm={summary['watermark_before']} -> {summary['watermark_after']} | "
         f"max_event={summary['max_event_time_received']} | "
         f"lag_h={summary['freshness_lag_hours']} | {summary['api_seconds']}s"
