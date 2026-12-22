@@ -191,9 +191,11 @@ def test_incident_impact_job_synthetic_crash_and_placebo(spark, tmp_path: Path) 
     ).run()
 
     assert report["funnel"]["analysed_pairs"] == 1
-    assert report["headline"]["crash_impact_rate_pct"] == 100.0
-    assert report["headline"]["placebo_windows_analysed"] == 2
-    assert report["headline"]["placebo_impact_rate_pct"] == 0.0
+    assert report["primary"]["crash_rate_pct"] == 100.0
+    assert report["primary"]["placebo_n"] == 2
+    assert report["primary"]["placebo_rate_pct"] == 0.0
+    assert report["v1_broad"]["crash_rate_pct"] == 100.0
+    assert len(report["sensitivity_grid"]) == 9
 
     impacts = spark.read.format("delta").load(str(spark_cfg.gold_dir / "incident_impacts")).collect()
     assert len(impacts) == 1
@@ -202,5 +204,9 @@ def test_incident_impact_job_synthetic_crash_and_placebo(spark, tmp_path: Path) 
     assert row["impact_onset_min"] == 10.0
     assert row["recovered"] is True
     assert row["recovery_min"] == 35.0
+    assert row["impact_detected_primary"] is True
+    assert row["impact_onset_min_primary"] == 10.0
+    assert row["recovered_primary"] is True
+    assert row["recovery_min_primary"] == 35.0
     assert row["placebo_windows_count"] == 2
     assert row["placebo_impact_rate"] == 0.0

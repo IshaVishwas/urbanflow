@@ -21,3 +21,23 @@ incidents:
   confidences_used:
     - high
     - medium
+
+  # Primary specification (chosen to avoid short blips and late unrelated drops):
+  # - 3 consecutive readings (>= 15 min) ignores 1- or 2-reading sensor/platoon blips.
+  # - -10 to +30 min onset window captures queues forming within 30 min while allowing
+  #   for rounded or slightly late-reported NYPD crash timestamps.
+  primary_impact_consecutive_obs: 3
+  primary_onset_min_min: -10
+  primary_onset_max_min: 30
+
+  # Sensitivity grid & cluster bootstrap
+  sensitivity_consecutive_obs:
+    - 2
+    - 3
+    - 4
+  sensitivity_onset_max_min:
+    - null
+    - 30
+    - 45
+  bootstrap_resamples: 1000
+  bootstrap_seed: 42

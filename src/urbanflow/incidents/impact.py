@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -23,6 +23,8 @@ class ImpactParams:
     recovery_ratio_threshold: float = 0.90
     recovery_consecutive_obs: int = 3
     pre_congested_ratio: float = 0.60
+    onset_min_min: float = -10.0
+    onset_max_min: float | None = None
 
 
 def _first_run_start(flags: list[bool], run_len: int) -> int | None:
@@ -38,6 +40,40 @@ def _first_run_start(flags: list[bool], run_len: int) -> int | None:
         else:
             streak = 0
     return None
+
+
+def _first_run_in_onset_window(
+    ratios: list[float],
+    rel_minutes: list[float],
+    threshold: float,
+    run_len: int,
+    onset_min_min: float,
+    onset_max_min: float | None,
+) -> int | None:
+    """Find first run of length >= run_len with ratio <= threshold starting in [onset_min_min, onset_max_min]."""
+    if run_len <= 0:
+        return None
+    n = len(ratios)
+    i = 0
+    while i <= n - run_len:
+        if all(ratios[i + k] <= threshold for k in range(run_len)):
+            t_start = rel_minutes[i]
+            if t_start >= onset_min_min and (onset_max_min is None or t_start <= onset_max_min):
+                return i
+            if onset_max_min is not None and t_start > onset_max_min:
+                return None
+        i += 1
+    return None
+
+
+def _clean_valid_obs(obs_df: pd.DataFrame) -> pd.DataFrame:
+    df = obs_df.copy()
+    df["data_as_of_local"] = pd.to_datetime(df["data_as_of_local"])
+    return df[
+        df["speed_mph"].notna()
+        & df["baseline_speed_mph"].notna()
+        & (df["baseline_speed_mph"] > 0)
+    ].sort_values("data_as_of_local")
 
 
 def analyze_window(
@@ -66,14 +102,7 @@ def analyze_window(
             "avg_extra_travel_seconds": None,
         }
 
-    df = obs_df.copy()
-    df["data_as_of_local"] = pd.to_datetime(df["data_as_of_local"])
-    valid = df[
-        df["speed_mph"].notna()
-        & df["baseline_speed_mph"].notna()
-        & (df["baseline_speed_mph"] > 0)
-    ].sort_values("data_as_of_local")
-
+    valid = _clean_valid_obs(obs_df)
     pre = valid[(valid["data_as_of_local"] >= pre_start) & (valid["data_as_of_local"] < crash_ts)]
     post = valid[(valid["data_as_of_local"] >= crash_ts) & (valid["data_as_of_local"] <= post_end)]
 
@@ -111,22 +140,34 @@ def analyze_window(
         params.impact_ratio_threshold,
         pre_median_ratio - params.impact_drop_vs_pre,
     )
-    post_ratio_list = post_ratios.tolist()
-    impact_flags = [r <= impact_thresh for r in post_ratio_list]
-    onset_pos = _first_run_start(impact_flags, params.impact_consecutive_obs)
+
+    scan_start = crash_ts + timedelta(minutes=params.onset_min_min)
+    scan_df = valid[(valid["data_as_of_local"] >= scan_start) & (valid["data_as_of_local"] <= post_end)]
+    scan_ratios = (scan_df["speed_mph"] / scan_df["baseline_speed_mph"]).astype(float).tolist()
+    scan_rel_min = [
+        float((ts - crash_ts).total_seconds() / 60.0)
+        for ts in scan_df["data_as_of_local"]
+    ]
+
+    onset_pos = _first_run_in_onset_window(
+        ratios=scan_ratios,
+        rel_minutes=scan_rel_min,
+        threshold=impact_thresh,
+        run_len=params.impact_consecutive_obs,
+        onset_min_min=params.onset_min_min,
+        onset_max_min=params.onset_max_min,
+    )
 
     if onset_pos is not None:
         impact_detected = True
-        onset_ts = post.iloc[onset_pos]["data_as_of_local"]
-        impact_onset_min = float((onset_ts - crash_ts).total_seconds() / 60.0)
+        impact_onset_min = scan_rel_min[onset_pos]
 
-        after_ratios = post_ratio_list[onset_pos + 1 :]
+        after_ratios = scan_ratios[onset_pos + 1 :]
         rec_flags = [r >= params.recovery_ratio_threshold for r in after_ratios]
         rec_rel_pos = _first_run_start(rec_flags, params.recovery_consecutive_obs)
         if rec_rel_pos is not None:
             recovered = True
-            rec_ts = post.iloc[onset_pos + 1 + rec_rel_pos]["data_as_of_local"]
-            recovery_min: float | None = float((rec_ts - crash_ts).total_seconds() / 60.0)
+            recovery_min: float | None = scan_rel_min[onset_pos + 1 + rec_rel_pos]
         else:
             recovered = False
             recovery_min = None
@@ -155,3 +196,52 @@ def analyze_window(
         "recovery_min": round(recovery_min, 2) if recovery_min is not None else None,
         "avg_extra_travel_seconds": round(avg_extra_travel_seconds, 2),
     }
+
+
+def analyze_pre_window(
+    obs_df: pd.DataFrame,
+    crash_time: datetime | pd.Timestamp,
+    params: ImpactParams,
+) -> dict[str, Any]:
+    """Apply the sustained-drop detector to the 60-minute pre-crash window (falsification check)."""
+    crash_ts = pd.Timestamp(crash_time)
+    pre_start = crash_ts - timedelta(minutes=params.pre_window_min)
+    if obs_df.empty:
+        return {"status": "insufficient_data", "pre_obs_count": 0, "pre_impact_detected": False}
+
+    valid = _clean_valid_obs(obs_df)
+    pre = valid[(valid["data_as_of_local"] >= pre_start) & (valid["data_as_of_local"] < crash_ts)]
+    pre_cnt = int(len(pre))
+    if pre_cnt < params.min_pre_obs:
+        return {"status": "insufficient_data", "pre_obs_count": pre_cnt, "pre_impact_detected": False}
+
+    pre_ratios = (pre["speed_mph"] / pre["baseline_speed_mph"]).astype(float).tolist()
+    thresh = min(params.impact_ratio_threshold, 1.0 - params.impact_drop_vs_pre)
+    onset_pos = _first_run_start([r <= thresh for r in pre_ratios], params.impact_consecutive_obs)
+    return {
+        "status": "ok",
+        "pre_obs_count": pre_cnt,
+        "pre_impact_detected": onset_pos is not None,
+    }
+
+
+def evaluate_grid_specs(
+    obs_df: pd.DataFrame,
+    crash_time: datetime | pd.Timestamp,
+    base_params: ImpactParams,
+    consecutive_values: tuple[int, ...] = (2, 3, 4),
+    onset_max_values: tuple[int | None, ...] = (None, 30, 45),
+) -> dict[str, bool]:
+    """Evaluate all (consecutive, onset_max_min) sensitivity specs on an already-validated window."""
+    out: dict[str, bool] = {}
+    for cons in consecutive_values:
+        for omax in onset_max_values:
+            key = f"g_c{cons}_m{'none' if omax is None else omax}"
+            p = replace(
+                base_params,
+                impact_consecutive_obs=cons,
+                onset_min_min=-10.0 if omax is not None else 0.0,
+                onset_max_min=float(omax) if omax is not None else None,
+            )
+            out[key] = bool(analyze_window(obs_df, crash_time, p)["impact_detected"])
+    return out

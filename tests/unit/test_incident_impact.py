@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from urbanflow.incidents.impact import ImpactParams, analyze_window
+from urbanflow.incidents.impact import ImpactParams, analyze_pre_window, analyze_window
 
 
 def _build_obs_df(
@@ -117,3 +117,36 @@ def test_not_recovered_within_120_min() -> None:
     assert res["impact_onset_min"] == 5.0
     assert res["recovered"] is False
     assert res["recovery_min"] is None
+
+
+def test_onset_window_early_late_and_pre_crash_boundaries() -> None:
+    crash_time = datetime(2026, 10, 15, 14, 0)
+    primary = ImpactParams(impact_consecutive_obs=3, onset_min_min=-10.0, onset_max_min=30.0)
+
+    # 1. Early drop at +10 min -> counted
+    early_post = [0.95, 0.90, 0.60, 0.55, 0.60] + [0.95] * 10
+    res_early = analyze_window(_build_obs_df(crash_time, [1.0] * 8, early_post), crash_time, primary)
+    assert res_early["impact_detected"] is True
+    assert res_early["impact_onset_min"] == 10.0
+
+    # 2. Late drop at +100 min -> NOT counted when onset_max_min=30
+    late_post = [0.95] * 20 + [0.50, 0.50, 0.50, 0.95]
+    res_late = analyze_window(_build_obs_df(crash_time, [1.0] * 8, late_post), crash_time, primary)
+    assert res_late["impact_detected"] is False
+    assert res_late["impact_onset_min"] is None
+
+    # 3. Drop starting at -5 min and continuing across crash -> counted
+    pre_with_drop = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.60]
+    post_cont = [0.55, 0.60] + [0.95] * 12
+    res_neg = analyze_window(_build_obs_df(crash_time, pre_with_drop, post_cont), crash_time, primary)
+    assert res_neg["impact_detected"] is True
+    assert res_neg["impact_onset_min"] == -5.0
+
+    # 4. Pre-window detector detects sustained drop in pre-window and ignores 1-reading blip
+    pre_sustained = [1.0, 1.0, 0.55, 0.55, 0.55, 1.0, 1.0, 1.0]
+    pre_res = analyze_pre_window(_build_obs_df(crash_time, pre_sustained, [1.0] * 12), crash_time, primary)
+    assert pre_res["pre_impact_detected"] is True
+
+    pre_blip = [1.0, 1.0, 0.55, 1.0, 1.0, 1.0, 1.0, 1.0]
+    pre_res_blip = analyze_pre_window(_build_obs_df(crash_time, pre_blip, [1.0] * 12), crash_time, primary)
+    assert pre_res_blip["pre_impact_detected"] is False
