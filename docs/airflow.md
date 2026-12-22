@@ -1,62 +1,82 @@
 # UrbanFlow Airflow Orchestration (Phase 7)
 
-UrbanFlow uses **Apache Airflow 3.4.1** (`apache/airflow:3.4.1-python3.12`) with `apache-airflow-providers-docker==4.6.1` to orchestrate the full lakehouse pipeline. Airflow only schedules and monitors; every task executes inside the existing `urbanflow-spark:latest` image via `DockerOperator`, keeping a single runtime environment.
+UrbanFlow uses **Apache Airflow 3.4.1** (`apache/airflow:3.4.1-python3.12`) with `apache-airflow-providers-docker==4.6.1` to orchestrate the full lakehouse pipeline. Airflow only schedules, checks gates, and monitors; every ingestion, Spark, and quality-gate task executes inside `urbanflow-spark:latest` via `DockerOperator`.
+
+## DAG Flow
+
+```mermaid
+flowchart LR
+    IT["ingest_traffic (retries=2, 30m)"] --> IC["ingest_crashes (retries=2, 30m)"]
+    IC --> SC1{"check_any_new_data<br/>(skip if 0 new rows)"}
+    SC1 -->|new data or force| SGT["silver_gold_traffic (30m)"]
+    SGT --> GS["gate_silver_traffic (5m)"]
+    GS --> GG["gate_gold_traffic (5m)"]
+    GG --> SC2{"check_crash_or_batch_data<br/>(skip if no crashes/batches)"}
+    SC2 -->|new crashes/batches or force| CS["crash_silver (30m)"]
+    CS --> GC["gate_crashes (5m)"]
+    GC --> DL["dim_links (30m)"]
+    DL --> GD["gate_dim_links (5m)"]
+    GD --> CM["crash_match (30m)"]
+    CM --> GM["gate_crash_match (5m)"]
+    GM --> II["incident_impact (30m)"]
+    II --> GI["gate_incident_impact (5m)"]
+```
 
 ## Start and Stop
 
 Prerequisite: build `urbanflow-spark:latest` first (`docker compose build`).
 
 ```bash
-# Build and start Airflow + Postgres in the background
 docker compose -f docker-compose.airflow.yml build
 docker compose -f docker-compose.airflow.yml up -d
-
-# Stop (preserves Postgres metadata volume)
 docker compose -f docker-compose.airflow.yml down
 ```
 
 - **Web UI:** [http://localhost:8080](http://localhost:8080)
-- **Logs:** stored locally under `./airflow/logs/` (git-ignored) and viewable in the UI.
+- **Logs:** `./airflow/logs/` (git-ignored)
+- **DAG integrity tests (inside Airflow container):**
+  ```bash
+  docker compose -f docker-compose.airflow.yml exec airflow python -m pytest /opt/airflow/tests/airflow/test_dag_integrity.py -v
+  ```
 
-## Triggering `urbanflow_pipeline`
+## Schedule, Manual Triggers & Backfills
 
-The `urbanflow_pipeline` DAG is manual-trigger (`schedule=None`, `catchup=False`) with three runtime parameters:
+- **Monthly schedule:** `17 3 15 * *` in `Asia/Kolkata` (`catchup=False`), running on the 15th at 03:17 IST (accounting for ~10-day NYC Socrata lag). Scheduled and backfill runs derive the **previous calendar month** from `data_interval_start`.
+- **Manual parameters:** `start_month` (`"2026-11"`), `end_month` (`"2026-11"`), `delta_mode` (`"incremental"` | `"full"`), `force_downstream` (`false`), and `gate_override_max_quarantine_share` (`null`, for failure testing).
+  ```bash
+  docker compose -f docker-compose.airflow.yml exec airflow airflow dags trigger urbanflow_pipeline \
+    --conf '{"start_month":"2026-11","end_month":"2026-11","delta_mode":"incremental","force_downstream":true}'
+  ```
+- **Backfill:**
+  ```bash
+  docker compose -f docker-compose.airflow.yml exec airflow airflow backfill create \
+    --dag-id urbanflow_pipeline --from-date 2026-10-01 --to-date 2026-12-20 --reprocess-behavior none
+  ```
 
-- `start_month` (default `"2026-11"`)
-- `end_month` (default `"2026-11"`)
-- `delta_mode` (default `"incremental"`, options: `"incremental"` | `"full"`)
+## Status Files & Data-Aware Skipping
 
-Trigger from the UI (**Trigger DAG w/ config**) or via CLI:
+- `./data` is mounted read-only into the Airflow container at `/opt/airflow/data:ro`.
+- `backfill.py`, `crash_loader.py`, and `run_all.py` accept `--status-file` and write JSON under `data/_runs/<sanitized_run_id>/` (`new_rows`, `months`, `new_batches`, `status`, `silver_version`, `gold_versions`).
+- `check_any_new_data` skips all Spark/gate stages (`skipped` state) when `ingest_traffic.new_rows == 0` and `ingest_crashes.new_rows == 0` (unless `force_downstream=true`).
+- `check_crash_or_batch_data` skips `crash_silver` through `gate_incident_impact` when `ingest_crashes.new_rows == 0` and `silver_gold_traffic.new_batches` is empty (unless `force_downstream=true`).
 
-```bash
-docker compose -f docker-compose.airflow.yml exec airflow airflow dags unpause urbanflow_pipeline
-docker compose -f docker-compose.airflow.yml exec airflow airflow dags trigger urbanflow_pipeline \
-  --conf '{"start_month":"2026-11","end_month":"2026-11","delta_mode":"incremental"}'
-```
+## Data-Quality Gates (`configs/quality_gates.yaml`)
 
-### Task Order & Retries
+Each stage is validated by `python -m urbanflow.quality_gates --stage <stage> --run-dir <dir>` (5-minute timeout):
 
-`ingest_traffic` (retries: 2, 2m delay) -> `ingest_crashes` (retries: 2, 2m delay) -> `silver_gold_traffic` (retries: 0) -> `crash_silver` (retries: 0) -> `dim_links` (retries: 0) -> `crash_match` (retries: 0) -> `incident_impact` (retries: 0).
+- `silver_traffic`: reconciliation true, `accepted_rows > 0`, quarantine share `<= 0.25`, duplicate `socrata_row_id` share `<= 0.01`.
+- `gold_traffic`: `observation_congestion` rows == Silver accepted rows, `insufficient_history` share `<= 0.01`.
+- `crashes`: crash reconciliation true, quarantine share `<= 0.10`.
+- `dim_links`: row count == `configs/links_active.yaml` link count, all links `ok` or `repaired`.
+- `crash_match`: `>= 1` high-confidence match, `unmapped_aliases == 0`.
+- `incident_impact`: `analysed_pairs > 0`, primary 95% bootstrap CI computed.
 
-## Host Path Setting (Windows Docker Desktop)
+## Failure Alerts
 
-`DockerOperator` asks the host Docker daemon to bind-mount the project directory at `/app` inside each `urbanflow-spark:latest` task container. Set `URBANFLOW_HOST_PROJECT_DIR` in `.env` (see `.env.example`):
+Both DAG-level and task-level `on_failure_callback` (`on_failure_alert`) append a JSON line (`dag_id`, `run_id`, `task_id`, `try_number`, `error`, `timestamp`) to `./airflow/alerts/alerts.jsonl` (git-ignored) and log it. If `SLACK_WEBHOOK_URL` is set in `.env`, a short alert is also posted to Slack; if unset, no error is raised.
 
-```dotenv
-URBANFLOW_HOST_PROJECT_DIR=E:/dev/urbanflow
-```
+## Host Path, Memory & Dev-Only Security Notes
 
-`mount_tmp_dir=False` is set on every `DockerOperator` task (required on Docker Desktop for Windows). You can verify the mount at any time with the `smoke_host_mount` DAG.
-
-## Memory Notes (16 GB Laptop / 8 GB WSL)
-
-- `AIRFLOW__CORE__PARALLELISM=2` and `AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=1` ensure **at most one** `urbanflow-spark:latest` container runs at a time.
-- Container limits: Postgres `512m`, Airflow `2g`, each Spark task `5g` (`URBANFLOW_SPARK_DRIVER_MEMORY=3g`).
-
-## Dev-Only Security Notes
-
-This Compose stack is strictly for **local development**:
-
-- **No-login admin UI:** `AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS=True` treats every UI/API visitor as an Admin without authentication. Never expose port `8080` on a shared or public network.
-- **Docker socket mount:** `/var/run/docker.sock` is mounted into the Airflow container with `group_add: ["0"]` so `DockerOperator` can launch sibling containers. Access to the Docker socket is equivalent to root access on the Docker host.
-- **Secrets:** `SOCRATA_APP_TOKEN` is loaded from `.env` via `env_file` and passed into task containers at runtime without being written to DAG files or logs.
+- **Host path:** `URBANFLOW_HOST_PROJECT_DIR=E:/dev/urbanflow` in `.env` with `mount_tmp_dir=False`.
+- **Memory:** `AIRFLOW__CORE__PARALLELISM=2` and `AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=1` ensure only one `5g` Spark container runs at a time (`Postgres 512m` + `Airflow 2g` + `Spark 5g`).
+- **Dev-only security:** `AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS=True` (no login) and `/var/run/docker.sock` (`group_add: ["0"]`) are strictly for local development.

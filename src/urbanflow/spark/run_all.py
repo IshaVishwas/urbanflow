@@ -15,7 +15,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import LongType, StringType, StructField, StructType, TimestampType
 
-from urbanflow.ingestion.bronze_writer import BRONZE_ARROW_SCHEMA
+from urbanflow.ingestion.bronze_writer import BRONZE_ARROW_SCHEMA, atomic_write_json
 from urbanflow.logging_setup import configure_logging
 from urbanflow.spark.config import SparkConfig, load_spark_config
 from urbanflow.spark.gold_job import SparkGoldJob
@@ -87,6 +87,7 @@ def run_all(
     max_batches: int | None = None,
     spark_cfg_override: SparkConfig | None = None,
     spark: SparkSession | None = None,
+    status_file: Path | None = None,
 ) -> dict[str, Any]:
     """Execute SparkSilverJob then SparkGoldJob sharing one SparkSession."""
     spark_cfg = spark_cfg_override or load_spark_config(output_format=output_format)
@@ -108,6 +109,19 @@ def run_all(
             new_batches = _discover_new_batches(active_spark, spark_cfg, max_batches=max_batches)
             if not new_batches:
                 print("No new Bronze batches")
+                if status_file is not None:
+                    atomic_write_json(
+                        status_file,
+                        {
+                            "mode": "incremental",
+                            "new_batches": [],
+                            "new_bronze_rows": 0,
+                            "affected_links": [],
+                            "silver_version": None,
+                            "gold_versions": {},
+                            "status": "no_new_batches",
+                        },
+                    )
                 return {"status": "no_new_batches", "batches_processed": []}
 
             batch_ids = [b[0] for b in new_batches]
@@ -145,6 +159,19 @@ def run_all(
                 f"hourly={gc['hourly_segment_metrics_rows']} borough={gc['borough_period_metrics_rows']}"
             )
             print(f"Total  ({silver_sec + gold_sec:.2f}s)")
+            if status_file is not None:
+                atomic_write_json(
+                    status_file,
+                    {
+                        "mode": "incremental",
+                        "new_batches": batch_ids,
+                        "new_bronze_rows": sum(b[1] for b in new_batches),
+                        "affected_links": affected_links,
+                        "silver_version": silver_report.get("delta_versions", {}).get("traffic_speeds"),
+                        "gold_versions": gold_report.get("delta_versions", {}),
+                        "status": "completed",
+                    },
+                )
             return {"silver": silver_report, "gold": gold_report}
 
         t0 = time.perf_counter()
@@ -172,6 +199,19 @@ def run_all(
         f"hourly={gc['hourly_segment_metrics_rows']} borough={gc['borough_period_metrics_rows']}"
     )
     print(f"Total  ({silver_sec + gold_sec:.2f}s)")
+    if status_file is not None:
+        atomic_write_json(
+            status_file,
+            {
+                "mode": "full",
+                "new_batches": [],
+                "new_bronze_rows": int(sc.get("input_rows", 0)),
+                "affected_links": [],
+                "silver_version": silver_report.get("delta_versions", {}).get("traffic_speeds"),
+                "gold_versions": gold_report.get("delta_versions", {}),
+                "status": "completed",
+            },
+        )
     return {"silver": silver_report, "gold": gold_report}
 
 
@@ -200,6 +240,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Maximum number of oldest new batches to process in incremental mode.",
     )
+    parser.add_argument(
+        "--status-file",
+        default=None,
+        help="Optional JSON status output path.",
+    )
     args = parser.parse_args(argv)
     try:
         run_all(
@@ -207,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
             mode=args.mode,
             delta_root=Path(args.delta_root) if args.delta_root else None,
             max_batches=args.max_batches,
+            status_file=Path(args.status_file) if args.status_file else None,
         )
     except Exception as exc:
         print(f"Spark pipeline failed: {exc}", file=sys.stderr)

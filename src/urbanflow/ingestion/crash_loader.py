@@ -282,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end-month", default="2026-11", help="Inclusive end month YYYY-MM.")
     parser.add_argument("--config", default="configs/crashes.yaml", help="Crash source YAML path.")
     parser.add_argument("--page-size", type=int, default=None, help="Override API page size.")
+    parser.add_argument("--status-file", default=None, help="Optional JSON status output path.")
     args = parser.parse_args(argv)
 
     project_root = Path.cwd().resolve()
@@ -316,6 +317,13 @@ def main(argv: list[str] | None = None) -> int:
         f"Total: {manifest['total_rows_written_this_batch']} rows in {manifest['elapsed_seconds']}s "
         f"| Bronze size: {size_mb:.2f} MB ({manifest['bronze_size_bytes']} bytes)"
     )
+    if args.status_file:
+        status_payload = {
+            "new_rows": int(manifest["total_rows_written_this_batch"]),
+            "months": list(manifest["months"].keys()),
+            "status": str(manifest["status"]),
+        }
+        atomic_write_json(Path(args.status_file), status_payload)
     return 0
 
 

@@ -32,6 +32,9 @@ services:
       - ./airflow/dags:/opt/airflow/dags
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins
+      - ./airflow/alerts:/opt/airflow/alerts
+      - ./data:/opt/airflow/data:ro
+      - ./tests:/opt/airflow/tests:ro
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - AIRFLOW__CORE__EXECUTOR=LocalExecutor
@@ -43,6 +46,7 @@ services:
       - AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS=True
       - URBANFLOW_HOST_PROJECT_DIR=${URBANFLOW_HOST_PROJECT_DIR:-E:/dev/urbanflow}
       - SOCRATA_APP_TOKEN=${SOCRATA_APP_TOKEN:-}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL:-}
     mem_limit: 2g
     command: standalone
 

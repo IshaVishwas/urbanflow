@@ -251,6 +251,7 @@ class IncidentImpactJob:
         project_root: Path | None = None,
         matches_dir: Path | None = None,
         obs_dir: Path | None = None,
+        write_docs: bool = False,
     ) -> None:
         self.spark_cfg = spark_cfg
         self.v1_params = params
@@ -264,6 +265,7 @@ class IncidentImpactJob:
         self.bootstrap_seed = bootstrap_seed
         self._external_spark = spark
         self.project_root = (project_root or Path.cwd()).resolve()
+        self.write_docs = write_docs
 
         self.matches_dir = matches_dir or (spark_cfg.gold_dir / "crash_link_matches")
         self.obs_dir = obs_dir or (spark_cfg.gold_dir / "observation_congestion")
@@ -895,7 +897,7 @@ class IncidentImpactJob:
 
             self.reports_dir.mkdir(parents=True, exist_ok=True)
             atomic_write_json(self.reports_dir / "incident_impact_report.json", report)
-            self._write_findings_md(report)
+            self._write_findings_md(report, write_docs=self.write_docs)
 
             LOGGER.info(
                 "Incident impact complete in %.2fs: primary crash=%.2f%% vs placebo=%.2f%% (+%.2fpp, 95%% CI %s)",
@@ -910,7 +912,7 @@ class IncidentImpactJob:
             if own_spark:
                 spark.stop()
 
-    def _write_findings_md(self, report: dict[str, Any]) -> None:
+    def _write_findings_md(self, report: dict[str, Any], write_docs: bool = False) -> None:
         p = report["primary"]
         v1 = report["v1_broad"]
         ex = report["excess_impacts"]
@@ -1134,14 +1136,27 @@ class IncidentImpactJob:
             ]
         )
 
-        out_path = self.project_root / "docs" / "incident_impact_findings.md"
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text("\n".join(lines), encoding="utf-8")
+        md_text = "\n".join(lines)
+        ts_label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        dated_path = self.reports_dir / f"incident_impact_findings_{ts_label}.md"
+        dated_path.parent.mkdir(parents=True, exist_ok=True)
+        dated_path.write_text(md_text, encoding="utf-8")
+
+        if write_docs:
+            out_path = self.project_root / "docs" / "incident_impact_findings.md"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(md_text, encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run UrbanFlow PySpark incident impact analysis.")
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--write-docs",
+        action="store_true",
+        default=False,
+        help="Also overwrite docs/incident_impact_findings.md (default: False).",
+    )
+    args = parser.parse_args(argv)
 
     project_root = Path.cwd().resolve()
     spark_cfg = load_spark_config(project_root=project_root, output_format="delta")
@@ -1157,6 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_resamples=settings["bootstrap_resamples"],
         bootstrap_seed=settings["bootstrap_seed"],
         project_root=project_root,
+        write_docs=args.write_docs,
     )
     report = job.run()
     p = report["primary"]

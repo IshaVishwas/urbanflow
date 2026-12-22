@@ -54,7 +54,7 @@ See [docs/incident_impact_findings.md](docs/incident_impact_findings.md) for the
 
 ## How to Run
 
-### Unit Tests (Local Python venv — 35 tests)
+### Unit Tests (Local Python venv — 41 tests)
 ```powershell
 .\venv\Scripts\python.exe -m pytest tests/unit
 ```
@@ -70,7 +70,8 @@ docker compose run --rm spark python -m urbanflow.spark.crash_match_job
 docker compose run --rm spark python -m urbanflow.spark.incident_impact_job
 ```
 
-### Airflow Orchestration (Docker)
+### Orchestration (Apache Airflow 3 in Docker)
+`urbanflow_pipeline` schedules monthly runs (`17 3 15 * *` IST), executes every stage in `urbanflow-spark:latest` via `DockerOperator`, enforces 6 `urbanflow.quality_gates` checks, skips downstream Spark stages when ingestion finds 0 new rows, and logs failure alerts to `airflow/alerts/alerts.jsonl`:
 ```bash
 docker compose -f docker-compose.airflow.yml build
 docker compose -f docker-compose.airflow.yml up -d

@@ -20,6 +20,7 @@ from typing import Any
 import yaml
 
 from urbanflow.config import PilotConfig, UrbanFlowConfig, load_config
+from urbanflow.ingestion.bronze_writer import atomic_write_json
 from urbanflow.ingestion.historical_loader import HistoricalBronzeLoader
 from urbanflow.ingestion.socrata_client import SocrataClient
 from urbanflow.logging_setup import configure_logging
@@ -167,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end-month", default="2026-11", help="Inclusive end month YYYY-MM.")
     parser.add_argument("--limit-links", type=int, default=None, help="Use only the first N links.")
     parser.add_argument("--page-size", type=int, default=5000, help="Socrata API page size.")
+    parser.add_argument("--status-file", default=None, help="Optional JSON status output path.")
     args = parser.parse_args(argv)
 
     project_root = Path.cwd().resolve()
@@ -179,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with SocrataClient(cfg.source, app_token=cfg.app_token) as client:
         loader = HistoricalBronzeLoader(client=client, cfg=cfg)
-        run_backfill(
+        summaries = run_backfill(
             cfg=cfg,
             loader=loader,
             links_file=links_path,
@@ -189,6 +191,14 @@ def main(argv: list[str] | None = None) -> int:
             page_size=args.page_size,
             project_root=project_root,
         )
+
+    if args.status_file:
+        status_payload = {
+            "new_rows": sum(int(s["rows_written"]) for s in summaries),
+            "months": [str(s["month"]) for s in summaries],
+            "status": "completed",
+        }
+        atomic_write_json(Path(args.status_file), status_payload)
     return 0
 
 

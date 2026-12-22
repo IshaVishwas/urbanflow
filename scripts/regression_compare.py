@@ -114,9 +114,9 @@ def _compare_values(
         diffs.append(f"{path}: {before!r} != {after!r}")
 
 
-def compare_snapshots() -> int:
-    before_dir = REGRESSION_ROOT / "before"
-    after_dir = REGRESSION_ROOT / "after"
+def compare_snapshots(before_name: str = "before", after_name: str = "after") -> int:
+    before_dir = REGRESSION_ROOT / before_name
+    after_dir = REGRESSION_ROOT / after_name
 
     b_counts = json.loads((before_dir / "row_counts.json").read_text(encoding="utf-8"))
     a_counts = json.loads((after_dir / "row_counts.json").read_text(encoding="utf-8"))
@@ -166,14 +166,16 @@ def compare_snapshots() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Regression snapshot and comparison.")
-    parser.add_argument("--snapshot", choices=["before", "after"], default=None)
+    parser.add_argument("--snapshot", default=None)
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--before", default="before")
+    parser.add_argument("--after", default="after")
     args = parser.parse_args(argv)
 
     if args.snapshot:
         take_snapshot(args.snapshot)
     if args.compare:
-        return compare_snapshots()
+        return compare_snapshots(args.before, args.after)
     return 0
 
 

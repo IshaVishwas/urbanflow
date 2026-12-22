@@ -1,0 +1,17 @@
+quality_gates:
+  silver_traffic:
+    max_quarantine_share: 0.25
+    max_duplicate_socrata_id_share: 0.01
+  gold_traffic:
+    max_insufficient_history_share: 0.01
+  crashes:
+    max_quarantine_share: 0.10
+  dim_links:
+    allowed_quality_flags:
+      - ok
+      - repaired
+  crash_match:
+    min_high_confidence_matches: 1
+    max_unmapped_aliases: 0
+  incident_impact:
+    min_analysed_pairs: 1
