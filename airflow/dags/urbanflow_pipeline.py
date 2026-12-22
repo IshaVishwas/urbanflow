@@ -60,12 +60,24 @@ def on_failure_alert(context: dict[str, Any]) -> None:
     dag_obj = context.get("dag")
     exc = context.get("exception")
 
+    run_id = dag_run.run_id if dag_run else (ti.run_id if ti else "unknown")
+    task_id = ti.task_id if ti else None
+    gate_reason = ""
+    if task_id and run_id != "unknown":
+        status_data = _read_status(run_id, task_id)
+        gate_reason = str(status_data.get("reason") or "").strip()
+
+    error_str = f"{type(exc).__name__}: {exc}" if exc else "unknown_error"
+    if gate_reason:
+        error_str = f"{gate_reason} ({error_str})"
+
     record = {
         "dag_id": dag_obj.dag_id if dag_obj else (ti.dag_id if ti else "unknown"),
-        "run_id": dag_run.run_id if dag_run else (ti.run_id if ti else "unknown"),
-        "task_id": ti.task_id if ti else None,
+        "run_id": run_id,
+        "task_id": task_id,
         "try_number": ti.try_number if ti else None,
-        "error": f"{type(exc).__name__}: {exc}" if exc else "unknown_error",
+        "error": error_str,
+        "gate_reason": gate_reason or None,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -77,9 +89,10 @@ def on_failure_alert(context: dict[str, Any]) -> None:
     webhook = os.environ.get("SLACK_WEBHOOK_URL", "").strip()
     if webhook:
         try:
+            detail = gate_reason or record["error"]
             msg = (
                 f":rotating_light: *UrbanFlow failed* | dag=`{record['dag_id']}` "
-                f"task=`{record['task_id']}` run=`{record['run_id']}` | {record['error']}"
+                f"task=`{record['task_id']}` run=`{record['run_id']}` | {detail}"
             )
             req = urllib.request.Request(
                 webhook,

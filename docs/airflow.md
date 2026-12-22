@@ -52,6 +52,7 @@ docker compose -f docker-compose.airflow.yml down
   docker compose -f docker-compose.airflow.yml exec airflow airflow backfill create \
     --dag-id urbanflow_pipeline --from-date 2026-10-01 --to-date 2026-12-20 --reprocess-behavior none
   ```
+  Note: unpausing a scheduled DAG with `catchup=False` still creates the single latest missed scheduled run automatically (e.g. `scheduled__2026-12-14T21:47:00+00:00` for the 15 Dec 03:17 IST interval). When `airflow backfill create` runs with `--reprocess-behavior none`, it skips creating a duplicate run for any `logical_date` that already has a DAG run.
 
 ## Status Files & Data-Aware Skipping
 

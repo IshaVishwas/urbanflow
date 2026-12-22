@@ -100,3 +100,41 @@ def test_incident_impact_gate_pass_and_fail() -> None:
 
     no_ci = {"funnel": {"analysed_pairs": 100}, "primary": {"lift_ci_95_pp": None}}
     assert check_incident_impact(no_ci).passed is False
+
+
+def test_gate_cli_writes_failure_reason_to_run_dir(tmp_path) -> None:
+    import json
+    from urbanflow.quality_gates.__main__ import main as gate_main
+
+    (tmp_path / "configs").mkdir()
+    (tmp_path / "configs" / "quality_gates.yaml").write_text(
+        "quality_gates:\n  silver_traffic:\n    max_quarantine_share: 0.25\n",
+        encoding="utf-8",
+    )
+    reports = tmp_path / "data" / "delta" / "silver" / "_reports"
+    reports.mkdir(parents=True)
+    (reports / "latest_quality_report.json").write_text(
+        json.dumps(
+            {
+                "counts": {"input_rows": 100, "accepted_rows": 80, "quarantined_rows": 20},
+                "reconciliation": {"input_equals_accepted_plus_quarantined": True},
+                "rejection_reason_counts": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    run_dir = tmp_path / "run_1"
+    import os
+    old_cwd = os.getcwd()
+    try:
+        os.chdir(tmp_path)
+        rc = gate_main(
+            ["--stage", "silver_traffic", "--run-dir", str(run_dir), "--override-max-quarantine-share", "0.01"]
+        )
+    finally:
+        os.chdir(old_cwd)
+
+    assert rc == 1
+    out = json.loads((run_dir / "gate_silver_traffic.json").read_text(encoding="utf-8"))
+    assert out["passed"] is False
+    assert "quarantine_share 0.2000 exceeds max 0.0100" in out["reason"]

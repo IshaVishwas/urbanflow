@@ -11,6 +11,7 @@ from typing import Any
 import pyarrow.parquet as pq
 import yaml
 
+from urbanflow.ingestion.bronze_writer import atomic_write_json
 from urbanflow.quality_gates.gates import (
     GateResult,
     check_crash_match,
@@ -174,9 +175,34 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if res.passed:
+        if args.run_dir:
+            gate_task = "gate_crashes" if args.stage == "crashes" else f"gate_{args.stage}"
+            atomic_write_json(
+                Path(args.run_dir) / f"{gate_task}.json",
+                {
+                    "stage": res.stage,
+                    "passed": True,
+                    "summary": res.summary,
+                    "failures": [],
+                    "reason": "",
+                },
+            )
         print(f"GATE PASS [{res.stage}]: {res.summary}")
         return 0
 
+    reason = "; ".join(res.failures)
+    if args.run_dir:
+        gate_task = "gate_crashes" if args.stage == "crashes" else f"gate_{args.stage}"
+        atomic_write_json(
+            Path(args.run_dir) / f"{gate_task}.json",
+            {
+                "stage": res.stage,
+                "passed": False,
+                "summary": res.summary,
+                "failures": res.failures,
+                "reason": reason,
+            },
+        )
     print(f"GATE FAIL [{res.stage}]: {res.summary} | failures={res.failures}", file=sys.stderr)
     return 1
 
