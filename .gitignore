@@ -14,3 +14,4 @@ __pycache__/
 # Generated data lake artifacts
 data/
 logs/
+airflow/logs/

@@ -19,7 +19,8 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 4 | PySpark Silver + Gold (Docker, parity-tested) | Done, all PASS | `docker compose run --rm spark python -m urbanflow.spark.run_all` |
 | 5 | Scale (84 links, Sep–Nov 2026, 2.15M rows) + Delta Lake + incremental MERGE | Done | `docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full\|incremental` |
 | 6 | Incident impact (crashes, `dim_links`, spatial match, placebo impact analysis) | Done | `docker compose run --rm spark python -m urbanflow.spark.incident_impact_job` |
-| 7 | Airflow DAG orchestration | **Next** | — |
+| 7 | Airflow DAG orchestration (`urbanflow_pipeline` via `DockerOperator`) | Done | `docker compose -f docker-compose.airflow.yml up -d` |
+| 8 | Near-real-time micro-batch / streaming | **Next** | — |
 
 - 35 unit tests (venv) + 20 Spark tests (Docker), all passing.
 - The pandas pipeline is the reference implementation; Spark matches it (parity tests on the 3 pilot links).
@@ -147,7 +148,15 @@ Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,99
 - **Main files:** `configs/crashes.yaml`, `configs/incidents.yaml`, `configs/street_aliases.yaml`, `src/urbanflow/ingestion/crash_loader.py`, `src/urbanflow/incidents/impact.py`, `src/urbanflow/spark/crash_silver_job.py`, `dim_links_job.py`, `crash_match_job.py`, `incident_impact_job.py`, `docs/incident_impact_findings.md`, `scripts/regression_compare.py`.
 - **Known limitations:** approximate/rounded NYPD crash timestamps, unknown travel direction, higher pre-window drop rate (`+3.78 pp` in `-60..0m`, addressed via clean-start check), non-causal Phase 4 baselines, Oct 12 outage, and clustered placebo correlation (addressed via link-clustered bootstrap).
 
-## 12. Standing decisions
+## 12. Phase 7 outcome (22 Dec 2026)
+
+- **Airflow stack:** `docker/airflow/Dockerfile` (`apache/airflow:3.4.1-python3.12` + `apache-airflow-providers-docker==4.6.1` with official 3.4.1 constraints) + `docker-compose.airflow.yml` (`postgres:16-alpine` + `airflow standalone` with `LocalExecutor`, `SimpleAuthManager` dev-only all-admins, `parallelism=2`, `max_active_tasks_per_dag=1`).
+- **DockerOperator runtime:** Every task runs inside `urbanflow-spark:latest` mounting `URBANFLOW_HOST_PROJECT_DIR=E:/dev/urbanflow` at `/app` (`mount_tmp_dir=False`, `mem_limit=5g`). Verified with `airflow/dags/smoke_host_mount.py`.
+- **Pipeline DAG (`airflow/dags/urbanflow_pipeline.py`):** 7 sequential tasks (`ingest_traffic` -> `ingest_crashes` -> `silver_gold_traffic` -> `crash_silver` -> `dim_links` -> `crash_match` -> `incident_impact`) with `start_month`, `end_month`, and `delta_mode` params; 2 retries (2m delay) on ingestion, 0 retries on Spark tasks.
+- **Note on Windows checkpoints:** Existing `data/bronze/_checkpoints/*.json` store `part_files` with Windows backslashes (`nyc_dot_traffic_speeds\...`), while `completed` and `last_socrata_id` are unaffected so Linux container runs skip completed segments cleanly.
+- **Docs:** `docs/airflow.md`.
+
+## 13. Standing decisions
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.

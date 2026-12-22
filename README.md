@@ -70,6 +70,13 @@ docker compose run --rm spark python -m urbanflow.spark.crash_match_job
 docker compose run --rm spark python -m urbanflow.spark.incident_impact_job
 ```
 
+### Airflow Orchestration (Docker)
+```bash
+docker compose -f docker-compose.airflow.yml build
+docker compose -f docker-compose.airflow.yml up -d
+# UI: http://localhost:8080 (see docs/airflow.md)
+```
+
 ## Roadmap
 
 | Phase | Scope | Status |
@@ -77,7 +84,7 @@ docker compose run --rm spark python -m urbanflow.spark.incident_impact_job
 | 1–3 | Bronze ingestion, Silver validation/DST/quarantine, Gold baselines & rollups (pandas) | Done |
 | 4 | PySpark Silver + Gold in Docker, parity-tested against pandas | Done |
 | 5 | Scale (84 links, 3 months, 2.15M rows) + Delta Lake with MERGE, incremental loads | Done |
-| 6 | Incident impact: NYC crashes spatial join, placebo comparison, recovery time | **Done** |
-| 7 | Airflow DAG orchestration with retries, backfills, and quality gates | Next |
+| 6 | Incident impact: NYC crashes spatial join, placebo comparison, recovery time | Done |
+| 7 | Airflow DAG orchestration with retries, backfills, and quality gates | **Done** |
 | 8 | Near-real-time micro-batch (trailing-window baselines) / Structured Streaming | Planned |
 | 9 | Streamlit map dashboard and CI | Planned |
