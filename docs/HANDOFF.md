@@ -1,6 +1,6 @@
 # UrbanFlow — Project Handoff
 
-_Last updated: 21 Dec 2026. Written from a full audit of the repository (not from memory). Phases 1–4 are complete; Phase 5 (scale + Delta Lake) is next._
+_Last updated: 21 Dec 2026 (late). Phases 1–5 are complete; Phase 6 (incident impact) is next._
 
 ## 1. Goal
 
@@ -17,12 +17,13 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 2 | Silver (validation, DST, dedup, quarantine) | Done, tested | `python -m urbanflow.silver.transformer` |
 | 3 | Gold (baselines, congestion scoring, rollups) | Done, tested | `python -m urbanflow.gold.pipeline` |
 | 4 | PySpark Silver + Gold (Docker, parity-tested) | Done, all PASS | `docker compose run --rm spark python -m urbanflow.spark.run_all` |
-| 5 | Scale + Delta Lake | **Next** | — |
+| 5 | Scale (84 links, Sep–Nov 2026, 2.15M rows) + Delta Lake + incremental MERGE | Done | `docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full\|incremental` |
+| 6 | Incident impact | **Next** | — |
 
-- 23 unit tests (venv) + 11 Spark tests (Docker), all passing.
-- Re-running Silver and Gold on a copy of Bronze reproduces the saved reports exactly → the current outputs are a valid **parity reference** for Phase 4.
+- 26 unit tests (venv) + 15 Spark tests (Docker), all passing.
+- The pandas pipeline is the reference implementation; Spark matches it (parity tests on the 3 pilot links).
 
-### Pilot scope
+### Pilot scope (reference data for parity tests)
 3 links (`4616253`, `4616267`, `4616309`, all Bronx), `2026-11-01` to `2026-11-08` local time.
 
 | Stage | Rows |
@@ -38,23 +39,24 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | Baseline tiers used | link_hour 4,639 · link_overall 20 · link_dow_hour 0 |
 | Conditions | normal 3,558 · moderate 553 · heavy 393 · severe 155 |
 
-Link `4616309` is low quality: 1,310 / 2,026 rows (65%) quarantined.
-
 ## 3. Repository layout
 
 ```
 src/urbanflow/
   config.py              frozen dataclasses; reads configs/*.yaml + .env
   logging_setup.py
-  ingestion/             socrata_client.py, bronze_writer.py, historical_loader.py, profiler.py
+  ingestion/             socrata_client.py, bronze_writer.py, historical_loader.py, profiler.py, backfill.py
   quality/               validators.py (rules, DST, dedup), geometry.py
-  silver/                transformer.py, schemas.py
-  gold/                  analytics.py (pure logic), pipeline.py, schemas.py
-configs/                 sources.yaml (source + pilot), analytics.yaml (gold params)
-tests/unit/              7 files, 23 tests
-docs/data_dictionary.md  verified source-field findings
-data/                    bronze/ silver/ gold/ (+ loose CSV/JSON)
-*.py at root             one-off exploration scripts (not part of the pipeline)
+  silver/                transformer.py, schemas.py        (pandas reference)
+  gold/                  analytics.py, pipeline.py, schemas.py  (pandas reference)
+  spark/                 session.py, config.py, silver_job.py, gold_job.py, run_all.py
+configs/                 sources.yaml, analytics.yaml, spark.yaml, links_active.yaml
+docker/spark/Dockerfile, docker-compose.yml
+tests/unit/              pandas + ingestion tests (venv)
+tests/spark/             Spark parity, Delta and incremental tests (Docker)
+scripts/                 discover_links.py, compare_parity.py, coverage_report.py
+docs/                    data_dictionary.md, spark_pipeline.md, delta_lake.md, phase4_parity_report.md, data_coverage_sep_nov_2026.md
+data/                    (git-ignored) bronze/ silver/ gold/ spark/ delta/
 ```
 
 ## 4. Key design rules (must be preserved)
@@ -68,7 +70,7 @@ data/                    bronze/ silver/ gold/ (+ loose CSV/JSON)
 - Flag (keep): `zero_speed`, `zero_travel_time`, `extreme_high_speed` (> 80 mph), `dst_ambiguous_timestamp`, `geometry_invalid`.
 - DST fall-back hour: keep the row, `data_as_of_utc = NULL`, `is_dst_ambiguous = true` (never guess the offset).
 - Dedup order: sort by (`ingested_at_utc`, `batch_id`, `socrata_row_id`, `link_id`, `data_as_of`). First duplicate `socrata_row_id` wins. Among accepted rows, `(link_id, data_as_of_local)` must be unique, except DST-ambiguous rows, which are only duplicates if `(link_id, data_as_of_local, speed, travel_time)` all match.
-- Full rebuild every run: write to staging, then swap directories. Reconciliation: input = accepted + quarantined.
+- Reconciliation: input = accepted + quarantined.
 
 **Gold:**
 - Baseline pool: status 0, speed ≥ 0, zero-speed excluded.
@@ -80,33 +82,35 @@ data/                    bronze/ silver/ gold/ (+ loose CSV/JSON)
 
 ## 5. Known issues (from audit)
 
-1. `pyproject` promises "Real-Time … Incident Impact" — neither exists yet. `data/crashes_dec2016.csv` is from Dec 2016 and does not overlap the traffic window.
-2. Gold `segment_baselines` marks 365 dow_hour baselines as meeting the sample threshold, but each comes from a single date and scoring can never use them → the published table does not match how scores were computed.
-3. Oldest Gold report (`gold_report_20261208T113337Z_*`) predates the leakage fix (used dow_hour for 4,335 rows). Stale.
-4. Reports/manifests store Windows absolute paths and backslash relative paths (not portable).
-5. Gold swaps its 4 output folders one by one (not atomic as a set).
-6. Gold imports private helpers from `silver.transformer`.
+1. `pyproject` promises "Real-Time … Incident Impact" — incident impact is Phase 6; real-time is Phase 8. `data/crashes_dec2016.csv` is old exploration data (Dec 2016) and is not used.
+2. Gold `segment_baselines` marks dow_hour baselines as meeting the sample threshold even when they come from a single date → the published table does not exactly match how scores were computed.
+3. Oldest pandas Gold report (`gold_report_20261208T113337Z_*`) predates the leakage fix. Stale.
+4. pandas reports/manifests store Windows absolute paths and backslash relative paths (Spark reports use POSIX relative paths).
+5. pandas Gold swaps its 4 output folders one by one (not atomic as a set). Delta mode avoids this per table.
+6. pandas Gold imports private helpers from `silver.transformer`.
 7. ~~numpy not declared; no dev extras; no `[project.scripts]`~~ — fixed in Phase 4.
 8. ~~No git history; venv/data shipped~~ — fixed: git + GitHub, `.gitignore` ignores all of `data/`.
 9. ~~No README~~ — README added in Phase 4. Still no Silver/Gold data dictionary.
 10. Root scripts hard-code link `4616253`; `socrata_download.py` defaults to the Chicago domain; `check_delhi_feed.py` is unrelated exploration.
-11. Not covered by tests: config loading, historical_loader end-to-end, geometry module on its own, an integration test on real pilot data.
+11. Not covered by tests: config loading, historical_loader end-to-end, geometry module on its own.
 
 ## 6. Data freshness (matters for the real-time phase)
 
 The Socrata copy of `i4gi-tjb9` lags: on 8 Dec 2026 the newest `data_as_of` was 7 Dec; a check around 20–21 Dec 2026 showed the newest as 11 Dec 2026. Treat this dataset as **batch/historical**. Before building the real-time phase, measure freshness over several days and look for a faster NYC DOT live feed.
 
+Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,992 (6,928 with latitude) · Oct 7,830 (7,775) · Nov 7,096 (7,039).
+
 ## 7. Environment
 
-- Developer machine: Windows, Python 3.14.6 venv. Repo at `E:\dev\urbanflow` (moved out of OneDrive), GitHub `IshaVishwas/urbanflow`, branch `main`. Code is written with the Antigravity IDE. Internet connection is slow/unstable: pip and Docker builds use long timeouts and retries.
-- Spark runs **in Docker** (python:3.12-slim-bookworm + Java 17, `pyspark==4.3.0`), via Docker Desktop on WSL 2.
+- Developer machine: Windows, 16 GB RAM, Python 3.14.6 venv (`pip install -e .` done). Repo at `E:\dev\urbanflow`, GitHub `IshaVishwas/urbanflow`, branch `main`. Code is written with the Antigravity IDE. Internet connection is slow/unstable: pip and Docker builds use long timeouts and retries. Socrata app token in `.env` (never print it).
+- Spark runs **in Docker** (python:3.12-slim-bookworm + Java 17, `pyspark==4.3.0`, `delta-spark==4.5.0`, jars baked into the image). WSL capped at 6 GB (`.wslconfig`); container `mem_limit: 5g`, driver memory 3g, `local[4]`, 16 shuffle partitions.
 
 ## 8. Roadmap
 
 | Phase | What | Key DE skill shown |
 |---|---|---|
 | 4 | PySpark Silver + Gold in Docker, parity-tested against pandas | Spark, testing a migration |
-| 5 | Scale (125 links, 3–6 months) + Delta Lake with MERGE, incremental loads | Lakehouse, idempotency |
+| 5 | Scale + Delta Lake with MERGE, incremental loads | Lakehouse, idempotency |
 | 6 | Incident impact: crashes for same window, nearest-link spatial join, before/after speed drop, recovery time | Spark joins, analytics design |
 | 7 | Airflow DAG: Bronze → Silver → Gold → incidents, retries, backfills, quality gates | Orchestration |
 | 8 | Near-real-time micro-batch (trailing-window baselines, current-congestion table); stretch: Kafka + Structured Streaming | Streaming |
@@ -114,16 +118,25 @@ The Socrata copy of `i4gi-tjb9` lags: on 8 Dec 2026 the newest `data_as_of` was 
 
 ## 9. Phase 4 outcome (21 Dec 2026)
 
-- `src/urbanflow/spark/`: `session.py` (UTC, `inferTimestampNTZ=true`, partition type inference off so link_id stays string, shuffle partitions 8), `config.py`, `silver_job.py` (mapInPandas reusing `validate_single_record`, window-function dedup), `gold_job.py` (episode-level baseline join, exact `percentile()`, `bround()`), `run_all.py` (CLI `urbanflow-spark`).
+- `src/urbanflow/spark/`: `session.py` (UTC, `inferTimestampNTZ=true`, partition type inference off so link_id stays string), `config.py`, `silver_job.py` (mapInPandas reusing `validate_single_record`, window-function dedup), `gold_job.py` (episode-level baseline join, exact `percentile()`, `bround()`), `run_all.py` (CLI `urbanflow-spark`).
 - Outputs under `data/spark/silver|gold/`, Hive-style, one Parquet file per partition folder (repartition before write).
 - `scripts/compare_parity.py` → `docs/phase4_parity_report.md`: every Silver/Gold metric and row-level check PASS.
 - Pilot timings: pandas 2.13 s vs Spark 28.82 s (+5 s JVM startup) — expected overhead at 6k rows.
 - Docs: `README.md`, `docs/spark_pipeline.md`. `.gitattributes` forces LF line endings.
 
-## 10. Phase 4 decisions already made
+## 10. Phase 5 outcome (21 Dec 2026)
+
+- **Ingestion:** `scripts/discover_links.py` → `configs/links_active.yaml` (125 links found, 84 kept: ≥70% expected rows and ≥50% status-0 in Nov 2026). `src/urbanflow/ingestion/backfill.py` (monthly non-overlapping windows, reuses checkpoints, log in `data/bronze/_backfill/backfill_log.jsonl`). Backfill Sep–Nov 2026: Sep 709,826 · Oct 708,318 · Nov 725,956 (incl. 10-link trial) rows; Bronze 58.5 MB.
+- **Scale run:** Silver input 2,150,178 → accepted 1,802,565, quarantined 347,613 (`-101` 342,954; zero speed+time 243,541; duplicate_socrata_row_id 6,078 = old pilot overlap; negative travel time 8); suspicious 77,870. Gold: baselines 16,195; observations 1,802,565; hourly 157,640; borough 2,223; tiers link_dow_hour 99.97%. Conditions: normal 1,520,016 · moderate 146,042 · heavy 83,946 · severe 52,561. Full run ≈ 3.7 min. pandas cannot run the full set in 5 GB (parity tests use the 3 pilot links' Bronze).
+- **Gold cascade:** dow_hour for all episodes, hour only for unresolved, overall only for still unresolved.
+- **Data quality:** `docs/data_coverage_sep_nov_2026.md` — full feed outage on 2026-10-12, partial on 10-11 (75.7%) and 10-13 (57.8%); partial 2026-09-01/02; November clean.
+- **Delta Lake:** outputs under `data/delta/silver|gold/…`; `--format delta|parquet`. Docs: `docs/delta_lake.md`.
+- **Incremental:** `--mode incremental --max-batches N`; batch log `<delta_root>/_meta/processed_batches`; Silver cross-run dedup (existing rows win; ignores rows from batches in progress for crash safety) + MERGE; Gold per-link `replaceWhere` for affected links + full borough recompute. Real-data demo (`data/delta_incremental_demo`, 5 batches) matches full refresh on all 6 tables (Silver and observation_congestion exact by hash; other Gold tables differ only in the last rounded decimal from floating-point summation order).
+- **Known trade-off:** with monthly all-link batches and non-causal baselines, incremental is slower than a full refresh (338 s vs 229 s). Incremental pays off with small frequent batches and causal (trailing-window) baselines → Phase 8.
+
+## 11. Standing decisions
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.
-- Spark outputs go to a separate root: `data/spark/silver/…`, `data/spark/gold/…` with Hive-style partitions (`link_id=…/year=…`).
-- Parity first: exact same semantics as pandas (episode-excluded baselines). Trailing-window baselines come later as an opt-in config.
-- Fixes for known issues happen after Phase 4 parity, in both engines together.
+- New analytics (Phase 6+) are built in Spark on the Delta tables under `data/delta/`.
+- Fixes for known issues happen in both engines together.
