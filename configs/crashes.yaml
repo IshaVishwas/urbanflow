@@ -1,0 +1,10 @@
+source:
+  name: nyc_crashes
+  domain: data.cityofnewyork.us
+  dataset_id: h9gi-nx95
+  page_size: 5000
+  request_timeout_seconds: 90
+  retry:
+    max_attempts: 6
+    base_backoff_seconds: 2.0
+    max_backoff_seconds: 30.0
