@@ -6,7 +6,14 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from urbanflow.incidents.impact import ImpactParams, analyze_pre_window, analyze_window
+from urbanflow.incidents.impact import (
+    ImpactParams,
+    analyze_pre_window,
+    analyze_window,
+    filter_clean_start_windows,
+    intervals_overlap,
+    pair_subgroup_placebos,
+)
 
 
 def _build_obs_df(
@@ -150,3 +157,31 @@ def test_onset_window_early_late_and_pre_crash_boundaries() -> None:
     pre_blip = [1.0, 1.0, 0.55, 1.0, 1.0, 1.0, 1.0, 1.0]
     pre_res_blip = analyze_pre_window(_build_obs_df(crash_time, pre_blip, [1.0] * 12), crash_time, primary)
     assert pre_res_blip["pre_impact_detected"] is False
+
+
+def test_pair_subgroup_placebos_clean_start_and_intervals_overlap() -> None:
+    crash_df = pd.DataFrame(
+        [
+            {"collision_id": "c1", "link_id": "L1", "is_injury": True, "pre_window_impact": False},
+            {"collision_id": "c2", "link_id": "L2", "is_injury": False, "pre_window_impact": True},
+        ]
+    )
+    placebo_df = pd.DataFrame(
+        [
+            {"collision_id": "c1", "link_id": "L1", "pre_window_impact": False},
+            {"collision_id": "c1", "link_id": "L1", "pre_window_impact": True},
+            {"collision_id": "c2", "link_id": "L2", "pre_window_impact": False},
+        ]
+    )
+
+    sub_c, sub_p = pair_subgroup_placebos(crash_df, placebo_df, crash_df["is_injury"])
+    assert list(sub_c["collision_id"]) == ["c1"]
+    assert list(sub_p["collision_id"]) == ["c1", "c1"]
+
+    clean_c, clean_p = filter_clean_start_windows(crash_df, placebo_df)
+    assert list(clean_c["collision_id"]) == ["c1"]
+    assert len(clean_p) == 2
+    assert not clean_p["pre_window_impact"].any()
+
+    assert intervals_overlap([3.0, 8.0], [6.0, 11.0]) is True
+    assert intervals_overlap([3.0, 5.0], [6.0, 11.0]) is False

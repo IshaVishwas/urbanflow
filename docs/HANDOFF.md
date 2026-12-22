@@ -1,6 +1,6 @@
 # UrbanFlow — Project Handoff
 
-_Last updated: 21 Dec 2026 (late). Phases 1–5 are complete; Phase 6 (incident impact) is next._
+_Last updated: 22 Dec 2026. Phases 1–6 are complete; Phase 7 (Airflow orchestration) is next._
 
 ## 1. Goal
 
@@ -18,9 +18,10 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 3 | Gold (baselines, congestion scoring, rollups) | Done, tested | `python -m urbanflow.gold.pipeline` |
 | 4 | PySpark Silver + Gold (Docker, parity-tested) | Done, all PASS | `docker compose run --rm spark python -m urbanflow.spark.run_all` |
 | 5 | Scale (84 links, Sep–Nov 2026, 2.15M rows) + Delta Lake + incremental MERGE | Done | `docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full\|incremental` |
-| 6 | Incident impact | **Next** | — |
+| 6 | Incident impact (crashes, `dim_links`, spatial match, placebo impact analysis) | Done | `docker compose run --rm spark python -m urbanflow.spark.incident_impact_job` |
+| 7 | Airflow DAG orchestration | **Next** | — |
 
-- 26 unit tests (venv) + 15 Spark tests (Docker), all passing.
+- 35 unit tests (venv) + 20 Spark tests (Docker), all passing.
 - The pandas pipeline is the reference implementation; Spark matches it (parity tests on the 3 pilot links).
 
 ### Pilot scope (reference data for parity tests)
@@ -103,7 +104,7 @@ Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,99
 ## 7. Environment
 
 - Developer machine: Windows, 16 GB RAM, Python 3.14.6 venv (`pip install -e .` done). Repo at `E:\dev\urbanflow`, GitHub `IshaVishwas/urbanflow`, branch `main`. Code is written with the Antigravity IDE. Internet connection is slow/unstable: pip and Docker builds use long timeouts and retries. Socrata app token in `.env` (never print it).
-- Spark runs **in Docker** (python:3.12-slim-bookworm + Java 17, `pyspark==4.3.0`, `delta-spark==4.5.0`, jars baked into the image). WSL capped at 6 GB (`.wslconfig`); container `mem_limit: 5g`, driver memory 3g, `local[4]`, 16 shuffle partitions.
+- Spark runs **in Docker** (python:3.12-slim-bookworm + Java 17, `pyspark==4.3.0`, `delta-spark==4.5.0`, `pandas>=2.2,<3` resolving to `2.3.3` in the `spark` extra to avoid PySpark pandas 3.x warnings; jars baked into the image). Windows venv keeps pandas 3.x. WSL capped at 6 GB (`.wslconfig`); container `mem_limit: 5g`, driver memory 3g, `local[4]`, 16 shuffle partitions.
 
 ## 8. Roadmap
 
@@ -134,7 +135,19 @@ Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,99
 - **Incremental:** `--mode incremental --max-batches N`; batch log `<delta_root>/_meta/processed_batches`; Silver cross-run dedup (existing rows win; ignores rows from batches in progress for crash safety) + MERGE; Gold per-link `replaceWhere` for affected links + full borough recompute. Real-data demo (`data/delta_incremental_demo`, 5 batches) matches full refresh on all 6 tables (Silver and observation_congestion exact by hash; other Gold tables differ only in the last rounded decimal from floating-point summation order).
 - **Known trade-off:** with monthly all-link batches and non-causal baselines, incremental is slower than a full refresh (338 s vs 229 s). Incremental pays off with small frequent batches and causal (trailing-window) baselines → Phase 8.
 
-## 11. Standing decisions
+## 11. Phase 6 outcome (22 Dec 2026)
+
+- **Crash Bronze & Silver:** `src/urbanflow/ingestion/crash_loader.py` (`configs/crashes.yaml`) ingested `21,918` NYPD crashes (`h9gi-nx95`) for Sep–Nov 2026 (Sep `6,992`, Oct `7,830`, Nov `7,096`). `src/urbanflow/spark/crash_silver_job.py` accepted `21,242` (`10,057` injury, `47` fatal, `25` DST-ambiguous) and quarantined `676` (`500` `zero_coordinates`, `176` `missing_coordinates`).
+- **Road geometry (`dim_links`):** `src/urbanflow/spark/dim_links_job.py` built `84` segments (`81` valid + `3` rescued via lenient `link_points`/polyline repair = `84` usable) plus `data/delta/gold/dim_links.geojson`.
+- **Spatial matching:** `src/urbanflow/spark/crash_match_job.py` (`configs/incidents.yaml`, `configs/street_aliases.yaml`) matched `2,041` crashes to `3,928` link pairs within `150m` (`1,528` high / `1,190` medium / `1,210` low confidence; p50 distance `39.7m`, p90 `127.24m`).
+- **Incident impact & placebo analysis:** `src/urbanflow/incidents/impact.py` (pure pandas, unit-tested) + `src/urbanflow/spark/incident_impact_job.py` analysed `2,235` high/medium crash-link windows vs `14,298` same-link, same-weekday, same-hour placebo windows (±3h crash exclusion).
+  - **Primary rule** (`3+` consecutive low readings starting `-10` to `+30` min): **19.82%** crash (`443 / 2,235`) vs **12.23%** placebo (`1,748 / 14,298`), lift **+7.60 pp** (95% `link_id`-clustered bootstrap CI `[5.78, 9.33]`, RR `1.621`, `169.9` estimated excess events). Positive lift holds across all 9 sensitivity specs.
+  - **Clean-start check** (`pre_window_impact = false`): **17.51%** (`1,559`) vs **9.12%** (`10,514`), lift **+8.39 pp** (95% CI `[6.5, 10.43]`, RR `1.92`).
+  - **Subgroups (paired placebos):** injury vs non-injury and high vs medium confidence show higher point-estimate lifts (`+9.24` vs `+6.01` pp; `+9.46` vs `+5.19` pp), though 95% CIs overlap.
+- **Main files:** `configs/crashes.yaml`, `configs/incidents.yaml`, `configs/street_aliases.yaml`, `src/urbanflow/ingestion/crash_loader.py`, `src/urbanflow/incidents/impact.py`, `src/urbanflow/spark/crash_silver_job.py`, `dim_links_job.py`, `crash_match_job.py`, `incident_impact_job.py`, `docs/incident_impact_findings.md`, `scripts/regression_compare.py`.
+- **Known limitations:** approximate/rounded NYPD crash timestamps, unknown travel direction, higher pre-window drop rate (`+3.78 pp` in `-60..0m`, addressed via clean-start check), non-causal Phase 4 baselines, Oct 12 outage, and clustered placebo correlation (addressed via link-clustered bootstrap).
+
+## 12. Standing decisions
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.

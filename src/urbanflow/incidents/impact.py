@@ -245,3 +245,35 @@ def evaluate_grid_specs(
             )
             out[key] = bool(analyze_window(obs_df, crash_time, p)["impact_detected"])
     return out
+
+
+def pair_subgroup_placebos(
+    crash_df: pd.DataFrame,
+    placebo_df: pd.DataFrame,
+    mask: pd.Series,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Filter crash_df by mask and return only placebo windows paired with those crash-link pairs."""
+    sub_crashes = crash_df.loc[mask].copy()
+    if sub_crashes.empty or placebo_df.empty:
+        return sub_crashes, placebo_df.iloc[0:0].copy()
+    keys = sub_crashes[["collision_id", "link_id"]].drop_duplicates()
+    sub_placebos = placebo_df.merge(keys, on=["collision_id", "link_id"], how="inner")
+    return sub_crashes, sub_placebos
+
+
+def filter_clean_start_windows(
+    crash_df: pd.DataFrame,
+    placebo_df: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Restrict crash and placebo windows to those with no pre-window impact."""
+    clean_crashes = crash_df.loc[~crash_df["pre_window_impact"].astype(bool)].copy()
+    clean_placebos = placebo_df.loc[~placebo_df["pre_window_impact"].astype(bool)].copy()
+    return clean_crashes, clean_placebos
+
+
+def intervals_overlap(
+    ci_a: list[float] | tuple[float, float],
+    ci_b: list[float] | tuple[float, float],
+) -> bool:
+    """Return True if two closed [low, high] confidence intervals overlap."""
+    return max(float(ci_a[0]), float(ci_b[0])) <= min(float(ci_a[1]), float(ci_b[1]))

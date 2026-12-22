@@ -31,6 +31,9 @@ from urbanflow.incidents.impact import (
     analyze_pre_window,
     analyze_window,
     evaluate_grid_specs,
+    filter_clean_start_windows,
+    intervals_overlap,
+    pair_subgroup_placebos,
 )
 from urbanflow.ingestion.bronze_writer import atomic_write_json
 from urbanflow.logging_setup import configure_logging
@@ -635,12 +638,20 @@ class IncidentImpactJob:
                     impacts_df.select(
                         "collision_id",
                         "link_id",
+                        "time_period",
                         "excess_peak_drop_pct",
                     ),
                     on=["collision_id", "link_id"],
                     how="inner",
                 )
-                .select(*pair_cols, "is_injury", "match_confidence", "excess_peak_drop_pct")
+                .select(
+                    *pair_cols,
+                    "is_injury",
+                    "match_confidence",
+                    "time_period",
+                    "borough",
+                    "excess_peak_drop_pct",
+                )
                 .toPandas()
             )
             placebo_pair_pdf = placebo_results.select(*pair_cols).toPandas()
@@ -677,8 +688,8 @@ class IncidentImpactJob:
             )
             v1_stats = next(g for g in sensitivity_grid if g["is_v1"])
 
-            # Onset timing histogram (10-min bins from -10 to 120 using v1 rule without onset limit)
-            bins = list(range(-10, 130, 10))
+            # Onset timing histogram (10-min bins from 0 to 120 using v1 rule without onset limit)
+            bins = list(range(0, 130, 10))
             c_onsets = crash_pair_pdf.loc[crash_pair_pdf["impact_detected"], "impact_onset_min"].dropna()
             p_onsets = placebo_pair_pdf.loc[placebo_pair_pdf["impact_detected"], "impact_onset_min"].dropna()
             onset_histogram: list[dict[str, Any]] = []
@@ -710,36 +721,45 @@ class IncidentImpactJob:
                 self.bootstrap_seed,
             )
 
-            # Dose-response (primary spec)
+            # Clean-start check: exclude windows with pre-window impact
+            clean_c_pdf, clean_p_pdf = filter_clean_start_windows(crash_pair_pdf, placebo_pair_pdf)
+            clean_start = _cluster_bootstrap_rates(
+                clean_c_pdf,
+                clean_p_pdf,
+                "impact_detected_primary",
+                self.bootstrap_resamples,
+                self.bootstrap_seed,
+            )
+
+            # Dose-response & breakdowns (primary spec, each using ONLY paired placebo windows)
+            def _subgroup_stats(mask: pd.Series) -> dict[str, Any]:
+                sub_c, sub_p = pair_subgroup_placebos(crash_pair_pdf, placebo_pair_pdf, mask)
+                return _cluster_bootstrap_rates(
+                    sub_c,
+                    sub_p,
+                    "impact_detected_primary",
+                    self.bootstrap_resamples,
+                    self.bootstrap_seed,
+                )
+
             dose_response = {
-                "injury": _cluster_bootstrap_rates(
-                    crash_pair_pdf[crash_pair_pdf["is_injury"]],
-                    placebo_pair_pdf,
-                    "impact_detected_primary",
-                    self.bootstrap_resamples,
-                    self.bootstrap_seed,
-                ),
-                "non_injury": _cluster_bootstrap_rates(
-                    crash_pair_pdf[~crash_pair_pdf["is_injury"]],
-                    placebo_pair_pdf,
-                    "impact_detected_primary",
-                    self.bootstrap_resamples,
-                    self.bootstrap_seed,
-                ),
-                "high_confidence": _cluster_bootstrap_rates(
-                    crash_pair_pdf[crash_pair_pdf["match_confidence"] == "high"],
-                    placebo_pair_pdf,
-                    "impact_detected_primary",
-                    self.bootstrap_resamples,
-                    self.bootstrap_seed,
-                ),
-                "medium_confidence": _cluster_bootstrap_rates(
-                    crash_pair_pdf[crash_pair_pdf["match_confidence"] == "medium"],
-                    placebo_pair_pdf,
-                    "impact_detected_primary",
-                    self.bootstrap_resamples,
-                    self.bootstrap_seed,
-                ),
+                "injury": _subgroup_stats(crash_pair_pdf["is_injury"]),
+                "non_injury": _subgroup_stats(~crash_pair_pdf["is_injury"]),
+                "high_confidence": _subgroup_stats(crash_pair_pdf["match_confidence"] == "high"),
+                "medium_confidence": _subgroup_stats(crash_pair_pdf["match_confidence"] == "medium"),
+            }
+
+            period_order = ["overnight", "am_peak", "midday", "pm_peak", "evening"]
+            breakdowns = {
+                "time_period": {
+                    tp: _subgroup_stats(crash_pair_pdf["time_period"] == tp)
+                    for tp in period_order
+                    if (crash_pair_pdf["time_period"] == tp).any()
+                },
+                "borough": {
+                    str(b): _subgroup_stats(crash_pair_pdf["borough"].fillna("Unknown") == b)
+                    for b in sorted(crash_pair_pdf["borough"].fillna("Unknown").unique())
+                },
             }
 
             # Excess crash-attributable impacts
@@ -849,7 +869,9 @@ class IncidentImpactJob:
                 "sensitivity_grid": sensitivity_grid,
                 "onset_histogram": onset_histogram,
                 "pre_window_check": pre_window_check,
+                "clean_start": clean_start,
                 "dose_response": dose_response,
+                "breakdowns": breakdowns,
                 "excess_impacts": excess_impacts,
                 "continuous": continuous,
                 "impacted_distribution_primary": {
@@ -889,7 +911,6 @@ class IncidentImpactJob:
                 spark.stop()
 
     def _write_findings_md(self, report: dict[str, Any]) -> None:
-        f = report["funnel"]
         p = report["primary"]
         v1 = report["v1_broad"]
         ex = report["excess_impacts"]
@@ -897,7 +918,9 @@ class IncidentImpactJob:
         d = report["impacted_distribution_primary"]
         dp = report["direction_pairs_primary"]
         pre = report["pre_window_check"]
+        cs = report["clean_start"]
         dr = report["dose_response"]
+        bdowns = report["breakdowns"]
 
         pre_diff = pre["lift_pp"]
         if pre_diff > 2.0:
@@ -911,6 +934,19 @@ class IncidentImpactJob:
                 f"Pre-window drop rates are nearly identical ({pre['crash_rate_pct']}% vs {pre['placebo_rate_pct']}%, "
                 f"{pre_diff:+.2f} pp, 95% CI {pre['lift_ci_95_pp']}), supporting the placebo baseline."
             )
+
+        inj_overlap = intervals_overlap(dr["injury"]["lift_ci_95_pp"], dr["non_injury"]["lift_ci_95_pp"])
+        conf_overlap = intervals_overlap(dr["high_confidence"]["lift_ci_95_pp"], dr["medium_confidence"]["lift_ci_95_pp"])
+        overlap_parts = []
+        if inj_overlap:
+            overlap_parts.append("injury vs non-injury 95% CIs overlap (no statistically significant difference)")
+        if conf_overlap:
+            overlap_parts.append("high vs medium confidence 95% CIs overlap (no statistically significant difference)")
+        overlap_note = (
+            " However, " + " and ".join(overlap_parts) + "."
+            if overlap_parts
+            else " The subgroup 95% CIs do not overlap."
+        )
 
         total_dp = dp["total_multi_link_crashes"]
         one_pct = round((dp["one_link"] / total_dp) * 100.0, 1) if total_dp else 0.0
@@ -929,15 +965,17 @@ class IncidentImpactJob:
                 f"({p['placebo_impacted']:,} / {p['placebo_n']:,}), a lift of **+{p['lift_pp']} percentage points** "
                 f"(95% cluster-bootstrap CI: **{p['lift_ci_95_pp'][0]} to {p['lift_ci_95_pp'][1]} pp**; "
                 f"risk ratio **{p['risk_ratio']}**), corresponding to an estimated **{ex['estimated_excess_impacts']}** "
-                f"crash-attributable congestion events (95% CI: {ex['ci_95'][0]} to {ex['ci_95'][1]})."
+                f"crash-attributable congestion events (95% CI: {ex['ci_95'][0]} to {ex['ci_95'][1]}). "
+                f"Note that crash windows also show a smaller pre-crash difference ({pre['crash_rate_pct']}% vs "
+                f"{pre['placebo_rate_pct']}%, {pre_diff:+.2f} pp in -60 to 0 min), so a clean-start check is reported below."
             ),
             "",
-            "This confirms that crashes cause a statistically robust, early-onset increase in highway congestion above normal time-of-week variability.",
+            "This provides strong evidence consistent with crashes causing an early-onset increase in highway congestion above normal time-of-week variability.",
             "",
             "## 2. Method",
             "",
             "- **Detection Rule**: For each `(collision_id, link_id)` pair (`high` or `medium` spatial confidence, inside traffic coverage, excluding DST-ambiguous crashes), we compute `speed_ratio = speed_mph / baseline_speed_mph` from `-60` to `+120` minutes. The primary rule flags an impact when at least **3 consecutive 5-minute readings (>= 15 min)** fall at or below `min(0.80, pre_median_ratio - 0.15)` starting between **-10 and +30 minutes** of the reported crash time. Three readings filter out 1–2 reading blips, and the -10 to +30 min window captures queues forming soon after a crash while allowing for rounded or slightly late-reported NYPD timestamps.",
-            "- **Placebo Design**: Each analysed crash-link pair is compared against up to 8 placebo windows on the same link, weekday, and clock time in other weeks, excluding any placebo window within ±3 hours of any matched crash.",
+            "- **Placebo Design**: Each analysed crash-link pair is compared against up to 8 placebo windows on the same link, weekday, and clock time in other weeks, excluding any placebo window within ±3 hours of any matched crash. Subgroup tables compare each subgroup only against the placebo windows paired with that subgroup's crashes.",
             "- **Cluster Bootstrap**: Because multiple crashes and placebo windows on the same road link share traffic patterns, we resample the 84 `link_id` clusters with replacement (1,000 resamples, seed 42) to compute 95% confidence intervals.",
             "",
             "## 3. Sensitivity Grid (9 Specifications)",
@@ -958,7 +996,7 @@ class IncidentImpactJob:
                 "",
                 "## 4. Falsification & Sanity Checks",
                 "",
-                "### a. Onset Timing Histogram (Unrestricted v1 Rule)",
+                "### a. Onset Timing Histogram (Unrestricted v1 Rule, 0 to 120 min)",
                 "",
                 "| Onset Bin (min) | Crash Count | Crash Share (%) | Placebo Count | Placebo Share (%) |",
                 "|---|---:|---:|---:|---:|",
@@ -971,13 +1009,29 @@ class IncidentImpactJob:
         lines.extend(
             [
                 "",
-                "_Crash impacts cluster in the first 0–30 minutes after the crash, whereas placebo triggers are spread more evenly across the 120-minute window._",
+                "_Note: The unrestricted v1 rule starts searching at 0 minutes (after the crash time). Crash impacts cluster in the first 0–30 minutes, whereas placebo triggers are spread more evenly across the 120-minute window._",
                 "",
                 "### b. Pre-Crash Window Check (-60 to 0 min)",
                 "",
                 pre_interp,
                 "",
-                "### c. Dose-Response (Primary Spec)",
+                "### c. Clean-Start Analysis (Excluding Windows with Pre-Window Impact)",
+                "",
+                "| Group | Crash Rate (%) | Crash N | Placebo Rate (%) | Placebo N | Lift (pp) | 95% Cluster CI (pp) | Risk Ratio |",
+                "|---|---:|---:|---:|---:|---:|---|---:|",
+                (
+                    f"| Clean-start (`pre_window_impact = false`) | {cs['crash_rate_pct']} | {cs['crash_n']:,} | "
+                    f"{cs['placebo_rate_pct']} | {cs['placebo_n']:,} | {cs['lift_pp']:+.2f} | "
+                    f"[{cs['lift_ci_95_pp'][0]}, {cs['lift_ci_95_pp'][1]}] | {cs['risk_ratio']} |"
+                ),
+                "",
+                (
+                    f"_Even after excluding both crash and placebo windows that already had a pre-window speed drop, "
+                    f"the lift remains clearly positive (**{cs['lift_pp']:+.2f} pp**, 95% CI {cs['lift_ci_95_pp']}, RR **{cs['risk_ratio']}**), "
+                    f"showing the post-crash slowdown is not merely pre-existing congestion._"
+                ),
+                "",
+                "### d. Dose-Response (Primary Spec, Paired Subgroups)",
                 "",
                 "| Subgroup | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |",
                 "|---|---:|---:|---:|---|",
@@ -986,9 +1040,38 @@ class IncidentImpactJob:
                 f"| High confidence matches | {dr['high_confidence']['crash_rate_pct']} | {dr['high_confidence']['placebo_rate_pct']} | {dr['high_confidence']['lift_pp']:+.2f} | [{dr['high_confidence']['lift_ci_95_pp'][0]}, {dr['high_confidence']['lift_ci_95_pp'][1]}] |",
                 f"| Medium confidence matches | {dr['medium_confidence']['crash_rate_pct']} | {dr['medium_confidence']['placebo_rate_pct']} | {dr['medium_confidence']['lift_pp']:+.2f} | [{dr['medium_confidence']['lift_ci_95_pp'][0]}, {dr['medium_confidence']['lift_ci_95_pp'][1]}] |",
                 "",
-                "_More severe (injury) crashes and closer, alias-verified (`high` confidence) matches show larger lifts, consistent with a physical causal effect._",
+                (
+                    "_Point estimates are higher for injury crashes and `high` confidence matches, consistent with a physical causal effect."
+                    f"{overlap_note}_"
+                ),
                 "",
-                "### d. Continuous Peak Speed Drop",
+                "### e. Breakdowns by Time Period and Borough (Paired Subgroups)",
+                "",
+                "| Time Period | Crash N | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |",
+                "|---|---:|---:|---:|---:|---|",
+            ]
+        )
+        for tp, s in bdowns["time_period"].items():
+            lines.append(
+                f"| {tp} | {s['crash_n']:,} | {s['crash_rate_pct']} | {s['placebo_rate_pct']} | "
+                f"{s['lift_pp']:+.2f} | [{s['lift_ci_95_pp'][0]}, {s['lift_ci_95_pp'][1]}] |"
+            )
+        lines.extend(
+            [
+                "",
+                "| Borough | Crash N | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |",
+                "|---|---:|---:|---:|---:|---|",
+            ]
+        )
+        for boro, s in bdowns["borough"].items():
+            lines.append(
+                f"| {boro} | {s['crash_n']:,} | {s['crash_rate_pct']} | {s['placebo_rate_pct']} | "
+                f"{s['lift_pp']:+.2f} | [{s['lift_ci_95_pp'][0]}, {s['lift_ci_95_pp'][1]}] |"
+            )
+        lines.extend(
+            [
+                "",
+                "### f. Continuous Peak Speed Drop",
                 "",
                 (
                     f"Median `peak_drop_pct` across all analysed windows is **{cont['crash_median_peak_drop_pct']}%** for crashes "

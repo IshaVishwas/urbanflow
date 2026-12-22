@@ -1,17 +1,17 @@
 # Phase 6: NYC Crash Incident Impact Findings (Sep–Nov 2026)
 
-_Generated: 2026-12-22T14:55:27.103045+00:00 | Runtime: 312.4s_
+_Generated: 2026-12-22T15:45:18.125611+00:00 | Runtime: 273.55s_
 
 ## 1. Headline Result (Primary Specification)
 
-Under the primary rule (3+ consecutive low readings within -10 to +30 minutes), **19.82%** of crash windows (443 / 2,235) triggered a sustained speed drop compared with **12.23%** of placebo windows (1,748 / 14,298), a lift of **+7.6 percentage points** (95% cluster-bootstrap CI: **5.78 to 9.33 pp**; risk ratio **1.621**), corresponding to an estimated **169.9** crash-attributable congestion events (95% CI: 129.2 to 208.5).
+Under the primary rule (3+ consecutive low readings within -10 to +30 minutes), **19.82%** of crash windows (443 / 2,235) triggered a sustained speed drop compared with **12.23%** of placebo windows (1,748 / 14,298), a lift of **+7.6 percentage points** (95% cluster-bootstrap CI: **5.78 to 9.33 pp**; risk ratio **1.621**), corresponding to an estimated **169.9** crash-attributable congestion events (95% CI: 129.2 to 208.5). Note that crash windows also show a smaller pre-crash difference (30.25% vs 26.47%, +3.78 pp in -60 to 0 min), so a clean-start check is reported below.
 
-This confirms that crashes cause a statistically robust, early-onset increase in highway congestion above normal time-of-week variability.
+This provides strong evidence consistent with crashes causing an early-onset increase in highway congestion above normal time-of-week variability.
 
 ## 2. Method
 
 - **Detection Rule**: For each `(collision_id, link_id)` pair (`high` or `medium` spatial confidence, inside traffic coverage, excluding DST-ambiguous crashes), we compute `speed_ratio = speed_mph / baseline_speed_mph` from `-60` to `+120` minutes. The primary rule flags an impact when at least **3 consecutive 5-minute readings (>= 15 min)** fall at or below `min(0.80, pre_median_ratio - 0.15)` starting between **-10 and +30 minutes** of the reported crash time. Three readings filter out 1–2 reading blips, and the -10 to +30 min window captures queues forming soon after a crash while allowing for rounded or slightly late-reported NYPD timestamps.
-- **Placebo Design**: Each analysed crash-link pair is compared against up to 8 placebo windows on the same link, weekday, and clock time in other weeks, excluding any placebo window within ±3 hours of any matched crash.
+- **Placebo Design**: Each analysed crash-link pair is compared against up to 8 placebo windows on the same link, weekday, and clock time in other weeks, excluding any placebo window within ±3 hours of any matched crash. Subgroup tables compare each subgroup only against the placebo windows paired with that subgroup's crashes.
 - **Cluster Bootstrap**: Because multiple crashes and placebo windows on the same road link share traffic patterns, we resample the 84 `link_id` clusters with replacement (1,000 resamples, seed 42) to compute 95% confidence intervals.
 
 ## 3. Sensitivity Grid (9 Specifications)
@@ -32,11 +32,10 @@ The positive lift holds across all 9 specifications, with the primary rule remov
 
 ## 4. Falsification & Sanity Checks
 
-### a. Onset Timing Histogram (Unrestricted v1 Rule)
+### a. Onset Timing Histogram (Unrestricted v1 Rule, 0 to 120 min)
 
 | Onset Bin (min) | Crash Count | Crash Share (%) | Placebo Count | Placebo Share (%) |
 |---|---:|---:|---:|---:|
-| [-10, 0) | 0 | 0.0 | 0 | 0.0 |
 | [0, 10) | 268 | 28.63 | 1176 | 24.78 |
 | [10, 20) | 145 | 15.49 | 512 | 10.79 |
 | [20, 30) | 115 | 12.29 | 479 | 10.09 |
@@ -50,24 +49,51 @@ The positive lift holds across all 9 specifications, with the primary rule remov
 | [100, 110) | 33 | 3.53 | 216 | 4.55 |
 | [110, 120] | 18 | 1.92 | 137 | 2.89 |
 
-_Crash impacts cluster in the first 0–30 minutes after the crash, whereas placebo triggers are spread more evenly across the 120-minute window._
+_Note: The unrestricted v1 rule starts searching at 0 minutes (after the crash time). Crash impacts cluster in the first 0–30 minutes, whereas placebo triggers are spread more evenly across the 120-minute window._
 
 ### b. Pre-Crash Window Check (-60 to 0 min)
 
 Crash windows show a higher pre-window drop rate (30.25% vs 26.47%, +3.78 pp, 95% CI [1.64, 5.72]), which likely reflects late-recorded crash timestamps or pre-existing congestion contributing to crashes (reverse causality).
 
-### c. Dose-Response (Primary Spec)
+### c. Clean-Start Analysis (Excluding Windows with Pre-Window Impact)
+
+| Group | Crash Rate (%) | Crash N | Placebo Rate (%) | Placebo N | Lift (pp) | 95% Cluster CI (pp) | Risk Ratio |
+|---|---:|---:|---:|---:|---:|---|---:|
+| Clean-start (`pre_window_impact = false`) | 17.51 | 1,559 | 9.12 | 10,514 | +8.39 | [6.5, 10.43] | 1.92 |
+
+_Even after excluding both crash and placebo windows that already had a pre-window speed drop, the lift remains clearly positive (**+8.39 pp**, 95% CI [6.5, 10.43], RR **1.92**), showing the post-crash slowdown is not merely pre-existing congestion._
+
+### d. Dose-Response (Primary Spec, Paired Subgroups)
 
 | Subgroup | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |
 |---|---:|---:|---:|---|
-| Injury crashes | 21.24 | 12.23 | +9.01 | [5.93, 11.75] |
-| Non-injury crashes | 18.45 | 12.23 | +6.23 | [4.27, 8.45] |
-| High confidence matches | 21.38 | 12.23 | +9.16 | [6.7, 11.52] |
-| Medium confidence matches | 17.81 | 12.23 | +5.58 | [3.07, 7.91] |
+| Injury crashes | 21.24 | 12.0 | +9.24 | [6.29, 12.23] |
+| Non-injury crashes | 18.45 | 12.44 | +6.01 | [4.1, 8.12] |
+| High confidence matches | 21.38 | 11.92 | +9.46 | [7.1, 11.8] |
+| Medium confidence matches | 17.81 | 12.62 | +5.19 | [2.28, 7.89] |
 
-_More severe (injury) crashes and closer, alias-verified (`high` confidence) matches show larger lifts, consistent with a physical causal effect._
+_Point estimates are higher for injury crashes and `high` confidence matches, consistent with a physical causal effect. However, injury vs non-injury 95% CIs overlap (no statistically significant difference) and high vs medium confidence 95% CIs overlap (no statistically significant difference)._
 
-### d. Continuous Peak Speed Drop
+### e. Breakdowns by Time Period and Borough (Paired Subgroups)
+
+| Time Period | Crash N | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |
+|---|---:|---:|---:|---:|---|
+| overnight | 373 | 18.23 | 8.65 | +9.58 | [4.83, 14.21] |
+| am_peak | 403 | 22.83 | 15.33 | +7.50 | [3.24, 11.87] |
+| midday | 573 | 18.5 | 13.44 | +5.06 | [2.04, 8.06] |
+| pm_peak | 505 | 19.8 | 12.02 | +7.78 | [3.98, 11.7] |
+| evening | 381 | 20.21 | 10.94 | +9.27 | [4.78, 14.15] |
+
+| Borough | Crash N | Crash Rate (%) | Placebo Rate (%) | Lift (pp) | 95% Cluster CI (pp) |
+|---|---:|---:|---:|---:|---|
+| Bronx | 516 | 18.41 | 11.34 | +7.07 | [3.99, 10.44] |
+| Brooklyn | 622 | 19.94 | 10.52 | +9.41 | [7.53, 10.72] |
+| Manhattan | 158 | 29.75 | 18.68 | +11.07 | [3.73, 17.63] |
+| Queens | 637 | 18.37 | 14.47 | +3.90 | [-0.08, 6.71] |
+| Staten Island | 80 | 16.25 | 5.24 | +11.01 | [6.23, 21.25] |
+| Unknown | 222 | 21.17 | 10.64 | +10.53 | [1.67, 21.73] |
+
+### f. Continuous Peak Speed Drop
 
 Median `peak_drop_pct` across all analysed windows is **29.64%** for crashes vs **21.41%** for placebo windows; the median paired `excess_peak_drop_pct` is **+3.49 pp** (95% cluster CI: 2.28 to 5.33 pp).
 
