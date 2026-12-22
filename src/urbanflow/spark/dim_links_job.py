@@ -24,6 +24,10 @@ from pyspark.sql.types import (
 from urbanflow.ingestion.bronze_writer import atomic_write_json
 from urbanflow.logging_setup import configure_logging
 from urbanflow.quality.geometry import (
+    NYC_LAT_MAX,
+    NYC_LAT_MIN,
+    NYC_LON_MAX,
+    NYC_LON_MIN,
     decode_encoded_polyline,
     haversine_miles,
     parse_link_points,
@@ -67,6 +71,62 @@ DIM_LINKS_SCHEMA = StructType(
         StructField("geometry_quality_flag", StringType(), nullable=False),
     ]
 )
+
+
+def _in_nyc_bbox(lat: float, lon: float) -> bool:
+    return NYC_LAT_MIN <= lat <= NYC_LAT_MAX and NYC_LON_MIN <= lon <= NYC_LON_MAX
+
+
+def repair_link_points(raw_points: str | None) -> list[tuple[float, float]]:
+    """Parse complete lat,lon pairs, split unambiguous glued pairs, and drop trailing fragments."""
+    if not raw_points or not isinstance(raw_points, str):
+        return []
+    points: list[tuple[float, float]] = []
+    for token in raw_points.strip().split():
+        parts = token.split(",")
+        if len(parts) == 2:
+            try:
+                lat, lon = float(parts[0]), float(parts[1])
+            except ValueError:
+                continue
+            if _in_nyc_bbox(lat, lon):
+                points.append((lat, lon))
+        elif len(parts) == 3:
+            try:
+                lat1, lon2 = float(parts[0]), float(parts[2])
+            except ValueError:
+                continue
+            if not (NYC_LAT_MIN <= lat1 <= NYC_LAT_MAX and NYC_LON_MIN <= lon2 <= NYC_LON_MAX):
+                continue
+            mid = parts[1]
+            valid_splits: list[tuple[float, float]] = []
+            for k in range(1, len(mid)):
+                try:
+                    lon1, lat2 = float(mid[:k]), float(mid[k:])
+                except ValueError:
+                    continue
+                if _in_nyc_bbox(lat1, lon1) and _in_nyc_bbox(lat2, lon2):
+                    valid_splits.append((lon1, lat2))
+            if len(valid_splits) == 1:
+                lon1, lat2 = valid_splits[0]
+                points.append((lat1, lon1))
+                points.append((lat2, lon2))
+    return points if len(points) >= 2 else []
+
+
+def repair_encoded_polyline(encoded: str | None) -> list[tuple[float, float]]:
+    """Retry polyline decoding after dropping 1, 2, or 3 trailing characters."""
+    if not encoded or not isinstance(encoded, str):
+        return []
+    chk = decode_encoded_polyline(encoded)
+    if chk.is_valid:
+        return chk.points
+    for trim in (1, 2, 3):
+        if len(encoded) > trim:
+            chk = decode_encoded_polyline(encoded[:-trim])
+            if chk.is_valid:
+                return chk.points
+    return []
 
 
 def choose_best_geometry(
@@ -138,6 +198,41 @@ class DimLinksJob:
                 .collect()
             )
 
+            # First pass: decode standard geometry per link
+            decoded_by_link: dict[str, tuple[str, list[tuple[float, float]], bool]] = {}
+            unusable_links: list[str] = []
+            for r in candidates:
+                lid = str(r["link_id"])
+                geom_src, pts = choose_best_geometry(r["link_points"], r["encoded_poly_line"])
+                decoded_by_link[lid] = (geom_src, pts, False)
+                if len(pts) < 2:
+                    unusable_links.append(lid)
+
+            # Lenient repair pass ONLY for links without a valid geometry
+            if unusable_links:
+                repair_rows = (
+                    silver_df.filter(F.col("link_id").isin(unusable_links))
+                    .select("link_id", "link_points", "encoded_poly_line")
+                    .distinct()
+                    .collect()
+                )
+                best_repaired: dict[str, tuple[str, list[tuple[float, float]]]] = {}
+                for rr in repair_rows:
+                    lid = str(rr["link_id"])
+                    ep_pts = repair_encoded_polyline(rr["encoded_poly_line"])
+                    lp_pts = repair_link_points(rr["link_points"])
+                    if len(ep_pts) >= 2 and len(ep_pts) >= len(lp_pts):
+                        cand = ("polyline_repaired", ep_pts)
+                    elif len(lp_pts) >= 2:
+                        cand = ("link_points_repaired", lp_pts)
+                    else:
+                        continue
+                    prev = best_repaired.get(lid)
+                    if prev is None or len(cand[1]) > len(prev[1]):
+                        best_repaired[lid] = cand
+                for lid, (src, pts) in best_repaired.items():
+                    decoded_by_link[lid] = (src, pts, True)
+
             dim_rows: list[tuple[Any, ...]] = []
             geojson_features: list[dict[str, Any]] = []
             source_counts: dict[str, int] = {}
@@ -146,7 +241,8 @@ class DimLinksJob:
             point_summary: list[tuple[int, str, str]] = []
 
             for r in candidates:
-                geom_src, pts = choose_best_geometry(r["link_points"], r["encoded_poly_line"])
+                lid = str(r["link_id"])
+                geom_src, pts, was_repaired = decoded_by_link[lid]
                 pt_count = len(pts)
 
                 if pt_count >= 2:
@@ -157,12 +253,17 @@ class DimLinksJob:
                     min_lat, max_lat = min(lats), max(lats)
                     min_lon, max_lon = min(lons), max(lons)
                     length_mi = round(haversine_miles(pts), 4)
-                    flag = "short_line" if length_mi < SHORT_LINE_THRESHOLD_MILES else "ok"
+                    if was_repaired:
+                        flag = "repaired"
+                    elif length_mi < SHORT_LINE_THRESHOLD_MILES:
+                        flag = "short_line"
+                    else:
+                        flag = "ok"
                     geojson_features.append(
                         {
                             "type": "Feature",
                             "properties": {
-                                "link_id": str(r["link_id"]),
+                                "link_id": lid,
                                 "link_name": r["link_name"],
                             },
                             "geometry": {

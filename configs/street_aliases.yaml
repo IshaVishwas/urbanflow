@@ -1,0 +1,68 @@
+aliases:
+  BE:
+    - "BRUCKNER"
+  BKN:
+    - "BROOKLYN BRIDGE"
+  BQE:
+    - "BROOKLYN QUEENS"
+    - "BQE"
+  BRP:
+    - "BRONX RIVER"
+  BWB:
+    - "BRONX WHITESTONE"
+    - "WHITESTONE BRIDGE"
+    - "WHITESTONE"
+  BELT PKWY:
+    - "BELT PARKWAY"
+    - "BELT PKWY"
+    - "SHORE PARKWAY"
+    - "SOUTHERN PARKWAY"
+  CBE:
+    - "CROSS BRONX"
+  CIP:
+    - "CROSS ISLAND"
+  CVE:
+    - "CLEARVIEW"
+  FDR:
+    - "FDR"
+    - "FRANKLIN D ROOSEVELT"
+  GOW:
+    - "GOWANUS"
+  GWB:
+    - "GEORGE WASHINGTON"
+    - "GWB"
+  HRP:
+    - "HUTCHINSON RIVER"
+  I-87:
+    - "MAJOR DEEGAN"
+    - "DEEGAN"
+    - "I 87"
+    - "I87"
+    - "THRUWAY"
+  NYST:
+    - "MAJOR DEEGAN"
+    - "DEEGAN"
+    - "THRUWAY"
+  LAURELTON PKWY:
+    - "LAURELTON"
+  LIE:
+    - "LONG ISLAND EXPRESSWAY"
+    - "LONG ISLAND EXPY"
+    - "LIE"
+  LINCOLN TUNNEL:
+    - "LINCOLN TUNNEL"
+  MDE:
+    - "MAJOR DEEGAN"
+    - "DEEGAN"
+  SIE:
+    - "STATEN ISLAND EXPRESSWAY"
+    - "STATEN ISLAND EXPY"
+    - "SIE"
+  TNB:
+    - "THROGS NECK"
+  VWE:
+    - "VAN WYCK"
+  WHITESTONE EXPWY:
+    - "WHITESTONE"
+  WSE:
+    - "WEST SHORE"
