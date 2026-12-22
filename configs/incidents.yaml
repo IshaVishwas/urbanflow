@@ -6,3 +6,18 @@ incidents:
     - 100.0
     - 150.0
     - 250.0
+  pre_window_min: 60
+  post_window_min: 120
+  min_pre_obs: 6
+  min_post_obs: 12
+  impact_ratio_threshold: 0.80
+  impact_drop_vs_pre: 0.15
+  impact_consecutive_obs: 2
+  recovery_ratio_threshold: 0.90
+  recovery_consecutive_obs: 3
+  pre_congested_ratio: 0.60
+  placebo_weeks: 8
+  placebo_exclusion_hours: 3
+  confidences_used:
+    - high
+    - medium
