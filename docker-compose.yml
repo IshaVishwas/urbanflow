@@ -11,3 +11,20 @@ services:
       - URBANFLOW_SPARK_DRIVER_MEMORY=3g
     mem_limit: 5g
     command: pytest tests/spark -m spark
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard/Dockerfile
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./dashboard:/app/dashboard:ro
+      - ./tests/dashboard:/app/tests/dashboard:ro
+      - ./data:/app/data:ro
+      - ./configs:/app/configs:ro
+      - ./docs:/app/docs:ro
+    environment:
+      - PYTHONPATH=/app/dashboard
+      - URBANFLOW_PROJECT_ROOT=/app
+    mem_limit: 1g

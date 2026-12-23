@@ -21,7 +21,7 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 6 | Incident impact (crashes, `dim_links`, spatial match, placebo impact analysis) | Done | `docker compose run --rm spark python -m urbanflow.spark.incident_impact_job` |
 | 7 | Airflow DAG orchestration (`urbanflow_pipeline` via `DockerOperator`) | Done | `docker compose -f docker-compose.airflow.yml up -d` |
 | 8 | Near-real-time path (watermarks, causal baselines, crash CDC, `current_congestion`, `urbanflow_live`) | Done | `urbanflow_live` (30m) + `urbanflow_reconcile` (daily) |
-| 9 | Streamlit map dashboard & CI | **Next** | — |
+| 9 | Streamlit map dashboard & CI | **Done** | `docker compose up -d dashboard` |
 
 - 46 unit tests (venv) + 23 Spark tests (Docker), all passing.
 - The pandas pipeline is the reference implementation; Spark matches it (parity tests on the 3 pilot links).

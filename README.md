@@ -91,4 +91,4 @@ docker compose -f docker-compose.airflow.yml up -d
 | 6 | Incident impact: NYC crashes spatial join, placebo comparison, recovery time | Done |
 | 7 | Airflow DAG orchestration with retries, backfills, and quality gates | Done |
 | 8 | Near-real-time micro-batch (watermarks, causal baselines, freshness monitoring) | **Done** |
-| 9 | Streamlit map dashboard and CI | Next |
+| 9 | Streamlit map dashboard and CI | **Done** (`docker compose up dashboard`) |
