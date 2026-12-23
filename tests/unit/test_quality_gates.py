@@ -29,8 +29,22 @@ def test_silver_traffic_gate_pass_and_fail() -> None:
     }
     assert check_silver_traffic(bad_q).passed is False
 
-    bad_dup = {**good, "rejection_reason_counts": {"duplicate_socrata_row_id": 25}}
-    assert check_silver_traffic(bad_dup).passed is False
+    high_dup = {**good, "rejection_reason_counts": {"duplicate_socrata_row_id": 25}}
+    res_warn = check_silver_traffic(
+        high_dup, duplicate_batch_breakdown={"live": 20, "reconcile": 5}
+    )
+    assert res_warn.passed is True
+    assert len(res_warn.warnings) == 1
+    assert "exceeds soft threshold" in res_warn.warnings[0]
+    assert res_warn.warning_details["duplicate_socrata_row_id_by_source"] == {"live": 20, "reconcile": 5}
+
+    out_dup_id = check_silver_traffic(good, output_duplicate_socrata_ids=2)
+    assert out_dup_id.passed is False
+    assert "duplicate socrata_row_id" in out_dup_id.failures[0]
+
+    out_dup_obs = check_silver_traffic(good, output_duplicate_obs_keys=1)
+    assert out_dup_obs.passed is False
+    assert "duplicate (link_id, data_as_of_local)" in out_dup_obs.failures[0]
 
 
 def test_gold_traffic_gate_pass_and_fail() -> None:
@@ -63,6 +77,18 @@ def test_crashes_gate_pass_and_fail() -> None:
         "reconciliation": {"input_equals_accepted_plus_quarantined": True},
     }
     assert check_crashes(bad_q).passed is False
+
+    out_dup = check_crashes(good, output_duplicate_collision_ids=3)
+    assert out_dup.passed is False
+    assert "duplicate collision_id" in out_dup.failures[0]
+
+    high_repub = {
+        "counts": {"input_rows": 1000, "quarantined_rows": 80, "identical_duplicates": 70},
+        "reconciliation": {"input_equals_accepted_plus_quarantined": True},
+    }
+    res_c_warn = check_crashes(high_repub)
+    assert res_c_warn.passed is True
+    assert len(res_c_warn.warnings) == 1
 
 
 def test_dim_links_gate_pass_and_fail() -> None:

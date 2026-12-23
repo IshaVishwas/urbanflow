@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +15,8 @@ class GateResult:
     passed: bool
     failures: list[str]
     summary: str
+    warnings: list[str] = field(default_factory=list)
+    warning_details: dict[str, Any] = field(default_factory=dict)
 
 
 def load_gate_thresholds(config_path: Path) -> dict[str, Any]:
@@ -27,8 +29,14 @@ def check_silver_traffic(
     silver_report: dict[str, Any],
     max_quarantine_share: float = 0.25,
     max_duplicate_socrata_id_share: float = 0.01,
+    output_duplicate_socrata_ids: int = 0,
+    output_duplicate_obs_keys: int = 0,
+    duplicate_batch_breakdown: dict[str, int] | None = None,
 ) -> GateResult:
     failures: list[str] = []
+    warnings: list[str] = []
+    warning_details: dict[str, Any] = {}
+
     counts = silver_report.get("counts", {})
     recon = silver_report.get("reconciliation", {})
     reasons = silver_report.get("rejection_reason_counts", {})
@@ -40,27 +48,53 @@ def check_silver_traffic(
     accepted_rows = int(counts.get("accepted_rows", 0))
     quarantined_rows = int(counts.get("quarantined_rows", 0))
     dup_id_rows = int(reasons.get("duplicate_socrata_row_id", 0))
+    non_dup_input = max(0, input_rows - dup_id_rows)
+    non_dup_quarantined = max(0, quarantined_rows - dup_id_rows)
 
-    if accepted_rows <= 0:
-        failures.append(f"accepted_rows must be > 0 (got {accepted_rows})")
+    if non_dup_input > 0 and accepted_rows <= 0:
+        failures.append(f"accepted_rows must be > 0 when non-duplicate input > 0 (got {accepted_rows})")
 
-    q_share = (quarantined_rows / input_rows) if input_rows > 0 else 1.0
-    if q_share > max_quarantine_share:
+    if output_duplicate_socrata_ids > 0:
+        failures.append(
+            f"silver traffic_speeds output contains {output_duplicate_socrata_ids} duplicate socrata_row_id rows"
+        )
+    if output_duplicate_obs_keys > 0:
+        failures.append(
+            f"silver traffic_speeds output contains {output_duplicate_obs_keys} duplicate (link_id, data_as_of_local) rows"
+        )
+
+    q_share = (non_dup_quarantined / non_dup_input) if non_dup_input > 0 else 0.0
+    if non_dup_input > 0 and q_share > max_quarantine_share:
         failures.append(
             f"quarantine_share {q_share:.4f} exceeds max {max_quarantine_share:.4f}"
         )
 
+    # Soft rule: high input duplicate_socrata_row_id share warns only, never fails.
     dup_share = (dup_id_rows / input_rows) if input_rows > 0 else 0.0
     if dup_share > max_duplicate_socrata_id_share:
-        failures.append(
-            f"duplicate_socrata_row_id share {dup_share:.4f} exceeds max {max_duplicate_socrata_id_share:.4f}"
+        msg = (
+            f"input duplicate_socrata_row_id share {dup_share:.4f} "
+            f"({dup_id_rows}/{input_rows}) exceeds soft threshold {max_duplicate_socrata_id_share:.4f}"
         )
+        if duplicate_batch_breakdown:
+            msg += f" | breakdown={duplicate_batch_breakdown}"
+            warning_details["duplicate_socrata_row_id_by_source"] = duplicate_batch_breakdown
+        warning_details["duplicate_socrata_row_id_share"] = round(dup_share, 6)
+        warnings.append(msg)
 
     summary = (
         f"silver_traffic: input={input_rows}, accepted={accepted_rows}, "
-        f"quarantine_share={q_share:.4f}, dup_id_share={dup_share:.4f}"
+        f"quarantine_share={q_share:.4f}, input_dup_id_share={dup_share:.4f}, "
+        f"out_dup_ids={output_duplicate_socrata_ids}, out_dup_obs={output_duplicate_obs_keys}"
     )
-    return GateResult(stage="silver_traffic", passed=not failures, failures=failures, summary=summary)
+    return GateResult(
+        stage="silver_traffic",
+        passed=not failures,
+        failures=failures,
+        summary=summary,
+        warnings=warnings,
+        warning_details=warning_details,
+    )
 
 
 def check_gold_traffic(
@@ -97,24 +131,58 @@ def check_gold_traffic(
 def check_crashes(
     crash_report: dict[str, Any],
     max_quarantine_share: float = 0.10,
+    max_identical_republish_share: float = 0.05,
+    output_duplicate_collision_ids: int = 0,
 ) -> GateResult:
     failures: list[str] = []
+    warnings: list[str] = []
+    warning_details: dict[str, Any] = {}
+
     counts = crash_report.get("counts", {})
     recon = crash_report.get("reconciliation", {})
+    reasons = crash_report.get("rejection_reason_counts", {})
 
     if not recon.get("input_equals_accepted_plus_quarantined", False):
         failures.append("crash reconciliation failed: input != accepted + quarantined")
 
+    if output_duplicate_collision_ids > 0:
+        failures.append(
+            f"crash silver output contains {output_duplicate_collision_ids} duplicate collision_id rows"
+        )
+
     input_rows = int(counts.get("input_rows", 0))
     quarantined_rows = int(counts.get("quarantined_rows", 0))
-    q_share = (quarantined_rows / input_rows) if input_rows > 0 else 1.0
-    if q_share > max_quarantine_share:
+    identical_dups = int(counts.get("identical_duplicates", reasons.get("duplicate_collision_id", 0)))
+    non_dup_input = max(0, input_rows - identical_dups)
+    non_dup_quarantined = max(0, quarantined_rows - identical_dups)
+
+    q_share = (non_dup_quarantined / non_dup_input) if non_dup_input > 0 else 0.0
+    if non_dup_input > 0 and q_share > max_quarantine_share:
         failures.append(
             f"crash quarantine_share {q_share:.4f} exceeds max {max_quarantine_share:.4f}"
         )
 
-    summary = f"crashes: input={input_rows}, quarantined={quarantined_rows}, share={q_share:.4f}"
-    return GateResult(stage="crashes", passed=not failures, failures=failures, summary=summary)
+    dup_share = (identical_dups / input_rows) if input_rows > 0 else 0.0
+    if dup_share > max_identical_republish_share:
+        warnings.append(
+            f"identical crash republish share {dup_share:.4f} "
+            f"({identical_dups}/{input_rows}) exceeds soft threshold {max_identical_republish_share:.4f}"
+        )
+        warning_details["identical_republish_share"] = round(dup_share, 6)
+
+    summary = (
+        f"crashes: input={input_rows}, quarantined={quarantined_rows}, "
+        f"share={q_share:.4f}, identical_dup_share={dup_share:.4f}, "
+        f"out_dup_ids={output_duplicate_collision_ids}"
+    )
+    return GateResult(
+        stage="crashes",
+        passed=not failures,
+        failures=failures,
+        summary=summary,
+        warnings=warnings,
+        warning_details=warning_details,
+    )
 
 
 def check_dim_links(

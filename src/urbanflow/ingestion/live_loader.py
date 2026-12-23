@@ -132,6 +132,100 @@ def _write_crash_live_page(
     return target_path
 
 
+def _active_delta_files(table_dir: Path) -> set[str]:
+    log_dir = table_dir / "_delta_log"
+    if not log_dir.exists():
+        return set()
+    active: set[str] = set()
+    for log_file in sorted(log_dir.glob("*.json")):
+        for line in log_file.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            if "add" in entry:
+                active.add(entry["add"]["path"])
+            elif "remove" in entry:
+                active.discard(entry["remove"]["path"])
+    return active
+
+
+def _load_existing_traffic_ids(bronze_source_dir: Path, delta_root: Path) -> set[str]:
+    """Load existing socrata_row_id values from traffic Bronze and Silver/Quarantine."""
+    ids: set[str] = set()
+    if bronze_source_dir.exists():
+        for pq_path in bronze_source_dir.rglob("*.parquet"):
+            tbl = pq.read_table(pq_path, columns=["socrata_row_id"])
+            for val in tbl["socrata_row_id"].to_pylist():
+                if val is not None:
+                    ids.add(str(val))
+    for sub in ("traffic_speeds", "quarantine"):
+        tdir = delta_root / "silver" / sub
+        for rel in _active_delta_files(tdir):
+            if "socrata_row_id" not in set(pq.read_schema(tdir / rel).names):
+                continue
+            tbl = pq.read_table(tdir / rel, columns=["socrata_row_id"])
+            for val in tbl["socrata_row_id"].to_pylist():
+                if val is not None:
+                    ids.add(str(val))
+    return ids
+
+
+def _load_existing_crash_keys(
+    bronze_source_dir: Path, delta_root: Path
+) -> set[tuple[str, str | None]]:
+    """Load existing (collision_id, source_updated_at) keys from crash Bronze and Silver."""
+    keys: set[tuple[str, str | None]] = set()
+    if bronze_source_dir.exists():
+        for pq_path in bronze_source_dir.rglob("*.parquet"):
+            names = set(pq.read_schema(pq_path).names)
+            cols = ["collision_id"]
+            if "source_updated_at" in names:
+                cols.append("source_updated_at")
+            elif "raw_json" in names:
+                cols.append("raw_json")
+            tbl = pq.read_table(pq_path, columns=cols)
+            cids = tbl["collision_id"].to_pylist()
+            if "source_updated_at" in names:
+                upds = tbl["source_updated_at"].to_pylist()
+                for cid, upd in zip(cids, upds):
+                    if cid is not None:
+                        keys.add((str(cid), str(upd) if upd is not None else None))
+            elif "raw_json" in names:
+                raws = tbl["raw_json"].to_pylist()
+                for cid, rj in zip(cids, raws):
+                    if cid is not None:
+                        upd = None
+                        if rj:
+                            try:
+                                upd_val = json.loads(rj).get(":updated_at")
+                                upd = str(upd_val) if upd_val is not None else None
+                            except Exception:
+                                upd = None
+                        keys.add((str(cid), upd))
+            else:
+                for cid in cids:
+                    if cid is not None:
+                        keys.add((str(cid), None))
+
+    crashes_silver = delta_root / "silver" / "crashes"
+    for rel in _active_delta_files(crashes_silver):
+        names = set(pq.read_schema(crashes_silver / rel).names)
+        if "collision_id" not in names:
+            continue
+        cols = ["collision_id", "source_updated_at"] if "source_updated_at" in names else ["collision_id"]
+        tbl = pq.read_table(crashes_silver / rel, columns=cols)
+        cids = tbl["collision_id"].to_pylist()
+        upds = tbl["source_updated_at"].to_pylist() if "source_updated_at" in names else [None] * len(cids)
+        for cid, upd in zip(cids, upds):
+            if cid is not None:
+                if isinstance(upd, datetime):
+                    upd_str: str | None = _format_socrata_ts_ms(upd)
+                else:
+                    upd_str = str(upd) if upd is not None else None
+                keys.add((str(cid), upd_str))
+    return keys
+
+
 def _read_delta_max_local_ts(table_dir: Path, col_name: str) -> datetime | None:
     """Read max(col_name) from active Parquet files in a Delta table without Spark."""
     log_dir = table_dir / "_delta_log"
@@ -176,7 +270,8 @@ def _parse_iso_utc(value: str) -> datetime:
 
 
 def _format_socrata_ts_ms(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    return aware.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def _combine_crash_event_iso(rec: dict[str, Any]) -> str | None:
@@ -264,7 +359,17 @@ def run_live_loader(
     started_at = datetime.now(timezone.utc)
     batch_id = f"{started_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:8]}"
 
+    existing_traffic_ids: set[str] | None = None
+    existing_crash_keys: set[tuple[str, str | None]] | None = None
+    if mode_used == "reconcile":
+        if source == "traffic":
+            existing_traffic_ids = _load_existing_traffic_ids(bronze_dir / source_cfg.name, delta_root)
+        else:
+            existing_crash_keys = _load_existing_crash_keys(bronze_dir / source_cfg.name, delta_root)
+
     t0 = time.perf_counter()
+    rescanned_rows = 0
+    already_present_rows = 0
     total_rows = 0
     page_seq = 0
     max_wm_seen: str | None = None
@@ -276,18 +381,47 @@ def run_live_loader(
         select="*,:id,:updated_at",
         page_size=page_size,
     ):
+        rescanned_rows += len(page.records)
+        if mode_used == "reconcile":
+            filtered_records: list[dict[str, Any]] = []
+            for rec in page.records:
+                if source == "traffic":
+                    sid = str(rec.get(":id") or "")
+                    assert existing_traffic_ids is not None
+                    if sid in existing_traffic_ids:
+                        already_present_rows += 1
+                        continue
+                    existing_traffic_ids.add(sid)
+                    filtered_records.append(rec)
+                else:
+                    cid = str(rec.get("collision_id") or "")
+                    upd = str(rec[":updated_at"]) if rec.get(":updated_at") is not None else None
+                    assert existing_crash_keys is not None
+                    if (cid, upd) in existing_crash_keys:
+                        already_present_rows += 1
+                        continue
+                    existing_crash_keys.add((cid, upd))
+                    filtered_records.append(rec)
+        else:
+            filtered_records = page.records
+
+        for rec in page.records:
+            upd = rec.get(":updated_at")
+            if upd and (max_wm_seen is None or str(upd) > max_wm_seen):
+                max_wm_seen = str(upd)
+            evt = rec.get("data_as_of") if source == "traffic" else _combine_crash_event_iso(rec)
+            if evt and (max_event_seen is None or evt > max_event_seen):
+                max_event_seen = evt
+
+        if not filtered_records:
+            continue
+
         page_seq += 1
         if source == "traffic":
             by_link: dict[str, list[dict[str, Any]]] = {}
-            for rec in page.records:
+            for rec in filtered_records:
                 lid = str(rec.get("link_id") or "unknown")
                 by_link.setdefault(lid, []).append(rec)
-                upd = rec.get(":updated_at")
-                if upd and (max_wm_seen is None or str(upd) > max_wm_seen):
-                    max_wm_seen = str(upd)
-                evt = rec.get("data_as_of")
-                if evt and (max_event_seen is None or str(evt) > max_event_seen):
-                    max_event_seen = str(evt)
             for lid, recs in by_link.items():
                 _write_traffic_live_page(
                     records=recs,
@@ -301,16 +435,10 @@ def run_live_loader(
                 )
         else:
             by_month: dict[str, list[dict[str, Any]]] = {}
-            for rec in page.records:
+            for rec in filtered_records:
                 cdate = str(rec.get("crash_date") or "")
                 month_key = cdate[:7] if len(cdate) >= 7 else "unknown"
                 by_month.setdefault(month_key, []).append(rec)
-                upd = rec.get(":updated_at")
-                if upd and (max_wm_seen is None or str(upd) > max_wm_seen):
-                    max_wm_seen = str(upd)
-                evt = _combine_crash_event_iso(rec)
-                if evt and (max_event_seen is None or evt > max_event_seen):
-                    max_event_seen = evt
             for month_key, recs in by_month.items():
                 seq = crash_seq_by_month.get(month_key, 0) + 1
                 crash_seq_by_month[month_key] = seq
@@ -322,7 +450,7 @@ def run_live_loader(
                     dataset_id=source_cfg.dataset_id,
                     ingested_at=started_at,
                 )
-        total_rows += len(page.records)
+        total_rows += len(filtered_records)
 
     api_seconds = round(time.perf_counter() - t0, 3)
 
@@ -350,6 +478,8 @@ def run_live_loader(
         "source": source,
         "mode": mode_used,
         "batch_id": batch_id,
+        "rescanned_rows": rescanned_rows,
+        "already_present_rows": already_present_rows,
         "new_rows": total_rows,
         "watermark_before": wm_before,
         "watermark_after": wm_after,
@@ -404,7 +534,10 @@ def main(argv: list[str] | None = None) -> int:
         atomic_write_json(Path(args.status_file), summary)
 
     print(
-        f"live_loader [{args.source}/{summary['mode']}]: new_rows={summary['new_rows']} | "
+        f"live_loader [{args.source}/{summary['mode']}]: "
+        f"rescanned_rows={summary['rescanned_rows']} | "
+        f"already_present_rows={summary['already_present_rows']} | "
+        f"new_rows={summary['new_rows']} | "
         f"wm={summary['watermark_before']} -> {summary['watermark_after']} | "
         f"max_event={summary['max_event_time_received']} | "
         f"lag_h={summary['freshness_lag_hours']} | {summary['api_seconds']}s"

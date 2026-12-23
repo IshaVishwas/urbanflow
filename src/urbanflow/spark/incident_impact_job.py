@@ -116,6 +116,8 @@ def load_impact_settings(path: Path) -> dict[str, Any]:
         onset_max_min=float(inc.get("primary_onset_max_min", 30)),
     )
     return {
+        "analysis_start": str(inc.get("analysis_start", "2026-09-01 00:00:00")),
+        "analysis_end": str(inc.get("analysis_end", "2026-11-30 23:59:59")),
         "v1_params": v1_params,
         "primary_params": primary_params,
         "placebo_weeks": int(inc.get("placebo_weeks", 8)),
@@ -252,6 +254,8 @@ class IncidentImpactJob:
         matches_dir: Path | None = None,
         obs_dir: Path | None = None,
         write_docs: bool = False,
+        analysis_start: str | None = "2026-09-01 00:00:00",
+        analysis_end: str | None = "2026-11-30 23:59:59",
     ) -> None:
         self.spark_cfg = spark_cfg
         self.v1_params = params
@@ -266,6 +270,8 @@ class IncidentImpactJob:
         self._external_spark = spark
         self.project_root = (project_root or Path.cwd()).resolve()
         self.write_docs = write_docs
+        self.analysis_start = analysis_start
+        self.analysis_end = analysis_end
 
         self.matches_dir = matches_dir or (spark_cfg.gold_dir / "crash_link_matches")
         self.obs_dir = obs_dir or (spark_cfg.gold_dir / "observation_congestion")
@@ -282,7 +288,16 @@ class IncidentImpactJob:
         prim_p = self.primary_params
 
         try:
-            matches_df = spark.read.format("delta").load(str(self.matches_dir)).cache()
+            matches_raw = spark.read.format("delta").load(str(self.matches_dir))
+            if self.analysis_start:
+                matches_raw = matches_raw.filter(
+                    F.col("crash_datetime_local") >= F.lit(self.analysis_start).cast(TimestampNTZType())
+                )
+            if self.analysis_end:
+                matches_raw = matches_raw.filter(
+                    F.col("crash_datetime_local") <= F.lit(self.analysis_end).cast(TimestampNTZType())
+                )
+            matches_df = matches_raw.cache()
             obs_df = (
                 spark.read.format("delta")
                 .load(str(self.obs_dir))
@@ -857,6 +872,10 @@ class IncidentImpactJob:
                 "format": "delta",
                 "executed_at_utc": datetime.now(timezone.utc).isoformat(),
                 "elapsed_seconds": round(elapsed, 2),
+                "analysis_window": {
+                    "start": self.analysis_start,
+                    "end": self.analysis_end,
+                },
                 "funnel": {
                     "matched_pairs_total": int(total_matched_pairs),
                     "in_scope_pairs": int(in_scope_pairs),
@@ -956,7 +975,8 @@ class IncidentImpactJob:
         lines = [
             "# Phase 6: NYC Crash Incident Impact Findings (Sep–Nov 2026)",
             "",
-            f"_Generated: {report['executed_at_utc']} | Runtime: {report['elapsed_seconds']}s_",
+            f"_Generated: {report['executed_at_utc']} | Runtime: {report['elapsed_seconds']}s | "
+            f"Analysis window (pinned): `{report.get('analysis_window', {}).get('start')}` to `{report.get('analysis_window', {}).get('end')}` (America/New_York)_",
             "",
             "## 1. Headline Result (Primary Specification)",
             "",
@@ -1173,6 +1193,8 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap_seed=settings["bootstrap_seed"],
         project_root=project_root,
         write_docs=args.write_docs,
+        analysis_start=settings["analysis_start"],
+        analysis_end=settings["analysis_end"],
     )
     report = job.run()
     p = report["primary"]

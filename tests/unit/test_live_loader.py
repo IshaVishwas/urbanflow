@@ -139,9 +139,10 @@ def test_live_loader_initializes_writes_source_updated_at_and_migrates_state(tmp
     assert summary2["new_rows"] == 0
     assert summary2["watermark_after"] == "2026-12-01T06:05:00.000Z"
 
-    # Reconcile mode uses >= (wm - N hours)
-    rec_client = _FakeClient([recs])
-    run_live_loader(
+    # Reconcile mode uses >= (wm - N hours) and drops already-present rows before writing Bronze
+    new_rec = {**recs[0], ":id": "row-2", "id": "2"}
+    rec_client = _FakeClient([recs + [new_rec]])
+    rec_summary = run_live_loader(
         source="traffic",
         client=rec_client,  # type: ignore[arg-type]
         source_cfg=_src_cfg(),
@@ -151,3 +152,68 @@ def test_live_loader_initializes_writes_source_updated_at_and_migrates_state(tmp
         reconcile_hours=6.0,
     )
     assert ":updated_at >= '2026-12-01T00:05:00.000Z'" in (rec_client.last_where or "")
+    assert rec_summary["rescanned_rows"] == 2
+    assert rec_summary["already_present_rows"] == 1
+    assert rec_summary["new_rows"] == 1
+    # Immediate second reconcile with the same rows writes 0 new rows and no new Parquet files
+    files_before = len(list((bronze_dir / "nyc_dot_traffic_speeds").rglob("*.parquet")))
+    rec_summary2 = run_live_loader(
+        source="traffic",
+        client=_FakeClient([recs + [new_rec]]),  # type: ignore[arg-type]
+        source_cfg=_src_cfg(),
+        bronze_dir=bronze_dir,
+        delta_root=delta_root,
+        link_ids=["4616253", "4616267"],
+        reconcile_hours=6.0,
+    )
+    files_after = len(list((bronze_dir / "nyc_dot_traffic_speeds").rglob("*.parquet")))
+    assert rec_summary2["rescanned_rows"] == 2
+    assert rec_summary2["already_present_rows"] == 2
+    assert rec_summary2["new_rows"] == 0
+    assert files_after == files_before
+
+
+def test_reconcile_crashes_dedups_by_collision_id_and_source_updated_at(tmp_path: Path) -> None:
+    delta_root = tmp_path / "delta"
+    bronze_dir = tmp_path / "bronze"
+    wm_dir = bronze_dir / "_watermarks"
+    wm_dir.mkdir(parents=True, exist_ok=True)
+    (wm_dir / "crashes.json").write_text(
+        json.dumps({"field": ":updated_at", "value": "2026-12-20T10:00:00.000Z"}),
+        encoding="utf-8",
+    )
+    crash_cfg = SocrataSourceConfig(
+        name="nyc_crashes",
+        domain="data.cityofnewyork.us",
+        dataset_id="h9gi-nx95",
+        page_size=5000,
+        request_timeout_seconds=30,
+        retry=RetryConfig(1, 0.1, 0.1),
+    )
+    c1_v1 = {
+        "collision_id": "1001",
+        "crash_date": "2026-12-19T00:00:00.000",
+        "crash_time": "12:00",
+        ":id": "c-1",
+        ":updated_at": "2026-12-20T09:00:00.000Z",
+    }
+    run_live_loader(
+        source="crashes",
+        client=_FakeClient([[c1_v1]]),  # type: ignore[arg-type]
+        source_cfg=crash_cfg,
+        bronze_dir=bronze_dir,
+        delta_root=delta_root,
+    )
+    # Reconcile sees identical (1001, 09:00) -> skipped; plus updated (1001, 09:30) -> written!
+    c1_v2 = {**c1_v1, ":updated_at": "2026-12-20T09:30:00.000Z"}
+    rec_summary = run_live_loader(
+        source="crashes",
+        client=_FakeClient([[c1_v1, c1_v2]]),  # type: ignore[arg-type]
+        source_cfg=crash_cfg,
+        bronze_dir=bronze_dir,
+        delta_root=delta_root,
+        reconcile_hours=6.0,
+    )
+    assert rec_summary["rescanned_rows"] == 2
+    assert rec_summary["already_present_rows"] == 1
+    assert rec_summary["new_rows"] == 1

@@ -6,6 +6,7 @@ quality_gates:
     max_insufficient_history_share: 0.01
   crashes:
     max_quarantine_share: 0.10
+    max_identical_republish_share: 0.05
   dim_links:
     allowed_quality_flags:
       - ok
