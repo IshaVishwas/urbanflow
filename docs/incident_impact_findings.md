@@ -1,6 +1,6 @@
 # Phase 6: NYC Crash Incident Impact Findings (Sep–Nov 2026)
 
-_Generated: 2026-12-22T15:45:18.125611+00:00 | Runtime: 273.55s_
+_Generated: 2026-12-23T16:28:58.382178+00:00 | Runtime: 486.89s | Analysis window (pinned): `2026-09-01 00:00:00` to `2026-11-30 23:59:59` (America/New_York)_
 
 ## 1. Headline Result (Primary Specification)
 
@@ -132,7 +132,32 @@ _Note: Overnight extreme drops often reflect full or multi-lane closures for pol
 
 Version 1 (`consecutive=2, onset_max=None`) flagged **41.88%** of crash windows vs **33.19%** of placebo windows (**+8.69 pp**, 95% CI [6.68, 10.62]; risk ratio 1.262). It was refined because 2 consecutive readings anywhere in +0..+120 min flagged one-third of normal placebo windows and attributed unrelated late drops to crashes.
 
-## 9. Limitations
+## 9. Reproducibility (Pinned Input Snapshots)
+
+The published primary result uses pinned Delta Lake versions (`configs/incidents.yaml`) and restricts both crash and placebo windows to `2026-09-01 00:00:00` through `2026-11-30 23:59:59` (`America/New_York`):
+
+| Input Table | Pinned Version |
+|---|---:|
+| `gold/observation_congestion` | v1 |
+| `gold/crash_link_matches` | v1 |
+| `gold/dim_links` | v2 |
+| `silver/crashes` | v1 |
+
+```bash
+docker compose run --rm spark python -m urbanflow.spark.incident_impact_job --write-docs
+```
+
+## 10. Robustness: Causal (Past-Only) Baselines
+
+Running the identical primary specification and Sep–Nov 2026 placebo window bounds against `data/delta/gold/live/observation_scores_causal` (`--baseline causal`, strictly past baselines) yields **19.21%** of crash windows vs **12.07%** of placebo windows — a lift of **+7.14 pp** (95% cluster CI: **5.25 to 9.12 pp**; risk ratio **1.591**; 2,421 analysed crash pairs and 15,434 placebo windows, with 582 excluded as `insufficient_data` due to early-September cold-start history). This causal result cannot change when new traffic data arrives later because each observation's baseline uses only strictly prior dates (`local_date < current_date`) and `observation_scores_causal` only appends new observations without rewriting historical scores.
+
+## 11. Updated Data (Through 2026-12-11)
+
+Re-running against the latest unpinned non-causal tables (`observation_congestion` v8, `crash_link_matches` v6, `dim_links` v5, `crashes` v6) with the same Sep–Nov window and placebo bounds gives **20.20%** vs **12.18%** (**+8.03 pp**, 95% cluster CI **6.08 to 9.97 pp**, risk ratio **1.659**, 2,460 analysed pairs, 15,638 placebo windows).
+
+Decomposing the `+281` extra Sep–Nov matched pairs (`3,928` → `4,209`; `+303` eligible pairs) shows **0** came from the 2 new Sep–Nov crashes (`crashes` v1 → v6) and **100%** (`+281` total / `+303` eligible) came from **geometry drift in `dim_links`** (`27` of `84` links changed `encoded_poly_line` points between `v2` and `v5` because `dim_links_job` takes the latest observation's geometry and December rows carried different shapes).
+
+## 12. Limitations
 
 - **Approximate crash timestamps**: NYPD collision timestamps are recorded to the minute and frequently rounded (e.g., to `:00` or `:30`), introducing slight uncertainty around exact onset.
 - **Unknown travel direction**: NYPD crash records do not specify direction of travel, so a crash near a divided highway matches both directions.

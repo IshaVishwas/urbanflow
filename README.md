@@ -47,14 +47,14 @@ Scaled from the 3-link pilot (6,078 rows) to **84 active NYC road links** across
 Matched NYC crashes (`h9gi-nx95`) against `dim_links` road geometries (`84` usable segments, `3` rescued by lenient geometry repair) within `150m` + expressway street-alias verification, then compared post-crash speeds (`-60` to `+120` min) against up to 8 same-link, same-weekday, same-hour placebo windows:
 
 - **Crash Silver & Matching**: `21,918` Bronze crashes -> `21,242` accepted (`676` quarantined); `2,041` crashes matched to `3,928` link pairs (`1,528` high / `1,190` medium / `1,210` low confidence; median distance `39.7m`).
-- **Primary Result** (3+ consecutive low readings within `-10` to `+30` min): **19.82%** of crash windows (`443 / 2,235`) vs **12.23%** of placebo windows (`1,748 / 14,298`) — a lift of **+7.60 pp** (95% link-clustered bootstrap CI: `5.78 to 9.33 pp`, RR `1.621`), providing strong evidence consistent with crashes causing early-onset congestion.
+- **Primary Result** (3+ consecutive low readings within `-10` to `+30` min, pinned pre-December Delta snapshot + Sep–Nov placebo bounds): **19.82%** of crash windows (`443 / 2,235`) vs **12.23%** of placebo windows (`1,748 / 14,298`) — a lift of **+7.60 pp** (95% link-clustered bootstrap CI: `5.78 to 9.33 pp`, RR `1.621`), confirmed by a **causal (past-only) baseline** robustness check (**19.21%** vs **12.07%**, **+7.14 pp**, 95% CI `5.25 to 9.12 pp`, RR `1.591`).
 - **Clean-Start Check** (excluding windows with a pre-crash speed drop): **17.51%** vs **9.12%** (**+8.39 pp**, 95% CI `[6.5, 10.43]`, RR `1.92`), showing the slowdown is not merely pre-existing congestion.
 
 See [docs/incident_impact_findings.md](docs/incident_impact_findings.md) for the full 9-spec sensitivity grid, falsification checks, recovery metrics, and limitations.
 
 ## How to Run
 
-### Unit Tests (Local Python venv — 46 tests)
+### Unit Tests (Local Python venv — 47 tests)
 ```powershell
 .\venv\Scripts\python.exe -m pytest tests/unit
 ```

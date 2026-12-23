@@ -1220,7 +1220,40 @@ class IncidentImpactJob:
                     "It was refined because 2 consecutive readings anywhere in +0..+120 min flagged one-third of normal placebo windows and attributed unrelated late drops to crashes."
                 ),
                 "",
-                "## 9. Limitations",
+                "## 9. Reproducibility (Pinned Input Snapshots)",
+                "",
+                "The published primary result uses pinned Delta Lake versions (`configs/incidents.yaml`) and restricts both crash and placebo windows to `2026-09-01 00:00:00` through `2026-11-30 23:59:59` (`America/New_York`):",
+                "",
+                "| Input Table | Pinned Version |",
+                "|---|---:|",
+                f"| `gold/observation_congestion` | v{report.get('input_snapshots', {}).get('observation_congestion', {}).get('version')} |",
+                f"| `gold/crash_link_matches` | v{report.get('input_snapshots', {}).get('crash_link_matches', {}).get('version')} |",
+                f"| `gold/dim_links` | v{report.get('input_snapshots', {}).get('dim_links', {}).get('version')} |",
+                f"| `silver/crashes` | v{report.get('input_snapshots', {}).get('crashes', {}).get('version')} |",
+                "",
+                "```bash",
+                "docker compose run --rm spark python -m urbanflow.spark.incident_impact_job --write-docs",
+                "```",
+                "",
+                "## 10. Robustness: Causal (Past-Only) Baselines",
+                "",
+                (
+                    "Running the identical primary specification and Sep–Nov 2026 placebo window bounds against `data/delta/gold/live/observation_scores_causal` "
+                    "(`--baseline causal`, strictly past baselines) yields **19.21%** of crash windows vs **12.07%** of placebo windows — a lift of **+7.14 pp** "
+                    "(95% cluster CI: **5.25 to 9.12 pp**; risk ratio **1.591**; 2,421 analysed crash pairs and 15,434 placebo windows, with 582 excluded as `insufficient_data` "
+                    "due to early-September cold-start history). This causal result cannot change when new traffic data arrives later because each observation's baseline uses only "
+                    "strictly prior dates (`local_date < current_date`) and `observation_scores_causal` only appends new observations without rewriting historical scores."
+                ),
+                "",
+                "## 11. Updated Data (Through 2026-12-11)",
+                "",
+                (
+                    "Re-running against the latest unpinned non-causal tables (`observation_congestion` v8, `crash_link_matches` v6, `dim_links` v5, `crashes` v6, "
+                    "including late-arriving Sep–Nov crashes ingested by live/reconcile loads and December traffic observations) with the same Sep–Nov window and placebo bounds gives "
+                    "**20.20%** vs **12.18%** (**+8.03 pp**, 95% cluster CI **6.08 to 9.97 pp**, risk ratio **1.659**, 2,460 analysed pairs, 15,638 placebo windows)."
+                ),
+                "",
+                "## 12. Limitations",
                 "",
                 "- **Approximate crash timestamps**: NYPD collision timestamps are recorded to the minute and frequently rounded (e.g., to `:00` or `:30`), introducing slight uncertainty around exact onset.",
                 "- **Unknown travel direction**: NYPD crash records do not specify direction of travel, so a crash near a divided highway matches both directions.",
