@@ -133,6 +133,7 @@ def _docker_task(
         mounts=[Mount(source=HOST_PROJECT_DIR, target="/app", type="bind")],
         environment=SPARK_ENV,
         docker_url="unix://var/run/docker.sock",
+        pool="spark",
         retries=retries,
         retry_delay=retry_delay,
         execution_timeout=execution_timeout,

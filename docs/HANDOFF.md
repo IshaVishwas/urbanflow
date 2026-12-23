@@ -1,6 +1,6 @@
 # UrbanFlow — Project Handoff
 
-_Last updated: 22 Dec 2026. Phases 1–6 are complete; Phase 7 (Airflow orchestration) is next._
+_Last updated: 23 Dec 2026. Phases 1–8 are complete; Phase 9 (Streamlit dashboard & CI) is next._
 
 ## 1. Goal
 
@@ -20,9 +20,10 @@ Working order: **historical first** (backfill + baselines), **near-real-time lat
 | 5 | Scale (84 links, Sep–Nov 2026, 2.15M rows) + Delta Lake + incremental MERGE | Done | `docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full\|incremental` |
 | 6 | Incident impact (crashes, `dim_links`, spatial match, placebo impact analysis) | Done | `docker compose run --rm spark python -m urbanflow.spark.incident_impact_job` |
 | 7 | Airflow DAG orchestration (`urbanflow_pipeline` via `DockerOperator`) | Done | `docker compose -f docker-compose.airflow.yml up -d` |
-| 8 | Near-real-time micro-batch / streaming | **Next** | — |
+| 8 | Near-real-time path (watermarks, causal baselines, crash CDC, `current_congestion`, `urbanflow_live`) | Done | `urbanflow_live` (30m) + `urbanflow_reconcile` (daily) |
+| 9 | Streamlit map dashboard & CI | **Next** | — |
 
-- 35 unit tests (venv) + 20 Spark tests (Docker), all passing.
+- 46 unit tests (venv) + 23 Spark tests (Docker), all passing.
 - The pandas pipeline is the reference implementation; Spark matches it (parity tests on the 3 pilot links).
 
 ### Pilot scope (reference data for parity tests)
@@ -156,7 +157,14 @@ Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,99
 - **Note on Windows checkpoints:** Existing `data/bronze/_checkpoints/*.json` store `part_files` with Windows backslashes (`nyc_dot_traffic_speeds\...`), while `completed` and `last_socrata_id` are unaffected so Linux container runs skip completed segments cleanly.
 - **Docs:** `docs/airflow.md`.
 
-## 13. Standing decisions
+## 13. Phase 8 outcome (23 Dec 2026)
+
+- **Watermark ingestion & CDC:** `src/urbanflow/ingestion/live_loader.py` uses `:updated_at > (watermark + 1ms)` fast path (0-row immediate re-runs) plus `--reconcile-hours 6` daily safety net, writing `source_updated_at` to Bronze (`docs/cdc.md`). `src/urbanflow/spark/crash_silver_job.py --cdc` enforces `analysis_start: "2026-09-01"` (`16,219` older rows excluded, not quarantined), latest-wins CDC (`25,458` accepted, `1` updated crash, `4,167` identical duplicates), and `data/delta/silver/crashes_history`. Traffic Silver stays insert-only (`0` mutations in `252` re-fetched rows).
+- **Causal baselines:** `configs/analytics_causal.yaml` + `src/urbanflow/spark/causal_scoring_job.py` -> `data/delta/gold/live/observation_scores_causal` (backward-looking `link_dow_hour` 8w / `link_hour` 14d / `link_overall` 28d; incremental `MERGE` tracked in `_meta/causal_scored_batches`). Full validation (`1,802,565` rows in `68.42s`) shows `95.65%` condition agreement with non-causal `2026-11` (`0.62 mph` median abs diff) and `22.36%` cold-start `insufficient_history` in week 1 dropping to `<0.1%` in steady state (`docs/causal_baselines.md`).
+- **Live Silver & serving tables:** `src/urbanflow/spark/live_job.py` (uses `_meta/live_processed_batches`) + `src/urbanflow/spark/current_congestion_job.py` -> `current_congestion`, `congestion_snapshots`, 48h `recent_crashes`, and `source_freshness`.
+- **Freshness monitoring & Airflow:** `src/urbanflow/monitoring/freshness.py` (change-only alerts), `airflow/dags/urbanflow_live.py` (30m schedule), `airflow/dags/urbanflow_reconcile.py` (`02:17` IST), and shared 1-slot Airflow pool `spark` across all 3 DAGs (`docs/live.md`).
+
+## 14. Standing decisions
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.

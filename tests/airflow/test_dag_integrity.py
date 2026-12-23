@@ -9,7 +9,38 @@ def test_dagbag_loads_without_import_errors() -> None:
     dagbag = DagBag(dag_folder="/opt/airflow/dags")
     assert dagbag.import_errors == {}
     assert "urbanflow_pipeline" in dagbag.dags
+    assert "urbanflow_live" in dagbag.dags
+    assert "urbanflow_reconcile" in dagbag.dags
     assert "smoke_host_mount" in dagbag.dags
+
+
+def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> None:
+    dagbag = DagBag(dag_folder="/opt/airflow/dags")
+    live = dagbag.get_dag("urbanflow_live")
+    assert live is not None
+    assert live.catchup is False
+    assert live.max_active_runs == 1
+    assert str(live.schedule) == "*/30 * * * *"
+
+    docker_tasks = [
+        "live_ingest_traffic",
+        "live_ingest_crashes",
+        "live_silver_causal",
+        "crash_silver_cdc",
+        "current_congestion",
+    ]
+    for tid in docker_tasks:
+        assert live.get_task(tid).pool == "spark"
+    assert live.get_task("current_congestion").trigger_rule == "none_failed_min_one_success"
+    assert live.get_task("freshness_check").trigger_rule == "none_failed_min_one_success"
+
+    rec = dagbag.get_dag("urbanflow_reconcile")
+    assert rec is not None
+    assert rec.catchup is False
+    assert rec.max_active_runs == 1
+    assert str(rec.schedule) == "17 2 * * *"
+    for tid in ("reconcile_traffic", "reconcile_crashes"):
+        assert rec.get_task(tid).pool == "spark"
 
 
 def test_urbanflow_pipeline_structure_retries_timeouts_and_concurrency() -> None:

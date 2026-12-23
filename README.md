@@ -54,12 +54,12 @@ See [docs/incident_impact_findings.md](docs/incident_impact_findings.md) for the
 
 ## How to Run
 
-### Unit Tests (Local Python venv — 41 tests)
+### Unit Tests (Local Python venv — 46 tests)
 ```powershell
 .\venv\Scripts\python.exe -m pytest tests/unit
 ```
 
-### PySpark Pipeline & Tests (Docker — 20 tests)
+### PySpark Pipeline & Tests (Docker — 23 tests)
 ```bash
 docker compose build
 docker compose run --rm spark
@@ -78,6 +78,9 @@ docker compose -f docker-compose.airflow.yml up -d
 # UI: http://localhost:8080 (see docs/airflow.md)
 ```
 
+### Near-Real-Time Path (Phase 8)
+`urbanflow_live` runs every 30 minutes (`urbanflow_reconcile` daily at `02:17` IST) using `:updated_at` watermarks, causal backward-looking baselines (`observation_scores_causal`), `current_congestion` (84 links), `congestion_snapshots`, 48h `recent_crashes`, and change-only `source_freshness` alerting (see [docs/live.md](docs/live.md) and [docs/cdc.md](docs/cdc.md)).
+
 ## Roadmap
 
 | Phase | Scope | Status |
@@ -86,6 +89,6 @@ docker compose -f docker-compose.airflow.yml up -d
 | 4 | PySpark Silver + Gold in Docker, parity-tested against pandas | Done |
 | 5 | Scale (84 links, 3 months, 2.15M rows) + Delta Lake with MERGE, incremental loads | Done |
 | 6 | Incident impact: NYC crashes spatial join, placebo comparison, recovery time | Done |
-| 7 | Airflow DAG orchestration with retries, backfills, and quality gates | **Done** |
-| 8 | Near-real-time micro-batch (trailing-window baselines) / Structured Streaming | Planned |
-| 9 | Streamlit map dashboard and CI | Planned |
+| 7 | Airflow DAG orchestration with retries, backfills, and quality gates | Done |
+| 8 | Near-real-time micro-batch (watermarks, causal baselines, freshness monitoring) | **Done** |
+| 9 | Streamlit map dashboard and CI | Next |

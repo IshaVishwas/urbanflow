@@ -111,6 +111,194 @@ def _street_matches_expr(col_name: str) -> Column:
     )
 
 
+def _enrich_matched_pairs(
+    ranked_pairs: DataFrame,
+    crashes_proj: DataFrame,
+    links_df: DataFrame,
+    alias_df: DataFrame,
+    incidents_cfg: IncidentsConfig,
+) -> DataFrame:
+    link_info = links_df.select(
+        F.col("link_id"),
+        F.col("link_name"),
+        F.col("borough").alias("link_borough"),
+        F.col("first_seen_local"),
+        F.col("last_seen_local"),
+    ).join(alias_df, on="link_id", how="left")
+
+    return (
+        ranked_pairs.join(crashes_proj, on="collision_id", how="inner")
+        .join(link_info, on="link_id", how="inner")
+        .withColumn("_m_on", _street_matches_expr("on_street_name"))
+        .withColumn("_m_cross", _street_matches_expr("cross_street_name"))
+        .withColumn("_m_off", _street_matches_expr("off_street_name"))
+        .withColumn("name_match", F.col("_m_on") | F.col("_m_cross") | F.col("_m_off"))
+        .withColumn(
+            "matched_street",
+            F.when(F.col("_m_on"), F.col("on_street_name"))
+            .when(F.col("_m_cross"), F.col("cross_street_name"))
+            .when(F.col("_m_off"), F.col("off_street_name"))
+            .otherwise(F.lit(None).cast("string")),
+        )
+        .withColumn(
+            "match_confidence",
+            F.when(
+                F.col("name_match") & (F.col("distance_m") <= F.lit(incidents_cfg.high_confidence_m)),
+                F.lit("high"),
+            )
+            .when(
+                F.col("name_match") | (F.col("distance_m") <= F.lit(incidents_cfg.high_confidence_m)),
+                F.lit("medium"),
+            )
+            .otherwise(F.lit("low")),
+        )
+        .withColumn(
+            "in_traffic_coverage",
+            F.col("crash_datetime_local").between(
+                F.col("first_seen_local"), F.col("last_seen_local")
+            ),
+        )
+        .withColumn("distance_m", F.bround(F.col("distance_m"), 2))
+        .select(
+            "collision_id",
+            "link_id",
+            "link_name",
+            "link_borough",
+            "distance_m",
+            "distance_rank",
+            "is_nearest",
+            "name_match",
+            "matched_street",
+            "match_confidence",
+            "in_traffic_coverage",
+            "crash_datetime_local",
+            "crash_date_local",
+            "crash_hour",
+            "is_dst_ambiguous",
+            "borough",
+            "on_street_name",
+            "cross_street_name",
+            "persons_injured",
+            "persons_killed",
+            "is_injury",
+            "is_fatal",
+            "latitude",
+            "longitude",
+        )
+    )
+
+
+def match_crashes_to_links(
+    spark: SparkSession,
+    crashes_df: DataFrame,
+    links_df: DataFrame,
+    incidents_cfg: IncidentsConfig,
+    aliases: dict[str, list[str]],
+) -> DataFrame:
+    """Reusable spatial crash-to-segment matcher for any subset of Silver crashes."""
+    link_meta_rows = links_df.select("link_id", "link_name").collect()
+    alias_rows = [
+        (str(r["link_id"]), resolve_link_aliases(r["link_name"], aliases))
+        for r in link_meta_rows
+    ]
+    alias_df = spark.createDataFrame(
+        alias_rows,
+        schema="link_id STRING, alias_fragments ARRAY<STRING>",
+    )
+
+    thresh = incidents_cfg.match_threshold_m
+    dlat = thresh / METERS_PER_DEG_LAT
+    dlon = thresh / METERS_PER_DEG_LON
+
+    segments_df = (
+        links_df.select(
+            F.col("link_id"),
+            F.col("min_lat"),
+            F.col("max_lat"),
+            F.col("min_lon"),
+            F.col("max_lon"),
+            F.explode(
+                F.arrays_zip(
+                    F.slice(F.col("points"), 1, F.size("points") - 1),
+                    F.slice(F.col("points"), 2, F.size("points") - 1),
+                )
+            ).alias("_seg"),
+        )
+        .select(
+            F.col("link_id"),
+            F.col("min_lat"),
+            F.col("max_lat"),
+            F.col("min_lon"),
+            F.col("max_lon"),
+            ((F.col("_seg.0.lon") - F.lit(NYC_PROJ_LON0)) * F.lit(METERS_PER_DEG_LON)).alias("ax"),
+            ((F.col("_seg.0.lat") - F.lit(NYC_PROJ_LAT0)) * F.lit(METERS_PER_DEG_LAT)).alias("ay"),
+            ((F.col("_seg.1.lon") - F.lit(NYC_PROJ_LON0)) * F.lit(METERS_PER_DEG_LON)).alias("bx"),
+            ((F.col("_seg.1.lat") - F.lit(NYC_PROJ_LAT0)) * F.lit(METERS_PER_DEG_LAT)).alias("by"),
+        )
+    )
+
+    crashes_proj = crashes_df.select(
+        "collision_id",
+        "crash_datetime_local",
+        "crash_date_local",
+        "crash_hour",
+        "is_dst_ambiguous",
+        "borough",
+        "on_street_name",
+        "cross_street_name",
+        "off_street_name",
+        F.coalesce(F.col("number_of_persons_injured"), F.lit(0)).alias("persons_injured"),
+        F.coalesce(F.col("number_of_persons_killed"), F.lit(0)).alias("persons_killed"),
+        "is_injury",
+        "is_fatal",
+        "latitude",
+        "longitude",
+        ((F.col("longitude") - F.lit(NYC_PROJ_LON0)) * F.lit(METERS_PER_DEG_LON)).alias("px"),
+        ((F.col("latitude") - F.lit(NYC_PROJ_LAT0)) * F.lit(METERS_PER_DEG_LAT)).alias("py"),
+    )
+
+    dx = F.col("bx") - F.col("ax")
+    dy = F.col("by") - F.col("ay")
+    len_sq = dx * dx + dy * dy
+    t_param = F.when(len_sq == F.lit(0.0), F.lit(0.0)).otherwise(
+        F.least(
+            F.lit(1.0),
+            F.greatest(
+                F.lit(0.0),
+                ((F.col("px") - F.col("ax")) * dx + (F.col("py") - F.col("ay")) * dy) / len_sq,
+            ),
+        )
+    )
+    cx = F.col("ax") + t_param * dx
+    cy = F.col("ay") + t_param * dy
+    seg_dist = F.sqrt((F.col("px") - cx) * (F.col("px") - cx) + (F.col("py") - cy) * (F.col("py") - cy))
+
+    matched_pairs = (
+        crashes_proj.join(
+            segments_df,
+            on=(
+                (F.col("latitude") >= F.col("min_lat") - F.lit(dlat))
+                & (F.col("latitude") <= F.col("max_lat") + F.lit(dlat))
+                & (F.col("longitude") >= F.col("min_lon") - F.lit(dlon))
+                & (F.col("longitude") <= F.col("max_lon") + F.lit(dlon))
+            ),
+            how="inner",
+        )
+        .withColumn("_seg_dist", seg_dist)
+        .groupBy("collision_id", "link_id")
+        .agg(F.min("_seg_dist").alias("distance_m"))
+        .filter(F.col("distance_m") <= F.lit(thresh))
+    )
+
+    rank_win = Window.partitionBy("collision_id").orderBy(
+        F.col("distance_m").asc(), F.col("link_id").asc()
+    )
+    ranked_pairs = matched_pairs.withColumn("distance_rank", F.row_number().over(rank_win)).withColumn(
+        "is_nearest", F.col("distance_rank") == F.lit(1)
+    )
+    return _enrich_matched_pairs(ranked_pairs, crashes_proj, links_df, alias_df, incidents_cfg)
+
+
 class CrashMatchJob:
     """Match accepted Silver crashes to dim_links road segments."""
 

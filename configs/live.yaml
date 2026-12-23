@@ -1,0 +1,5 @@
+live:
+  freshness:
+    fresh_max_minutes: 30
+    delayed_max_hours: 6
+  recent_crashes_window_hours: 48

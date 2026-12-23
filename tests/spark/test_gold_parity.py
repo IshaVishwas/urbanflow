@@ -121,7 +121,13 @@ def _copy_pilot_bronze(src_bronze: Path, dst_bronze: Path, source_name: str, lin
     for lid in link_ids:
         src_link = src_bronze / source_name / lid
         if src_link.exists():
-            shutil.copytree(src_link, dst_bronze / source_name / lid)
+            for p in src_link.rglob("*.parquet"):
+                if "source_updated_at" in pq.read_schema(p).names:
+                    continue
+                rel = p.relative_to(src_link)
+                out = dst_bronze / source_name / lid / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, out)
 
 
 @pytest.mark.spark
