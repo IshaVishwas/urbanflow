@@ -210,3 +210,39 @@ def test_incident_impact_job_synthetic_crash_and_placebo(spark, tmp_path: Path) 
     assert row["recovery_min_primary"] == 35.0
     assert row["placebo_windows_count"] == 2
     assert row["placebo_impact_rate"] == 0.0
+
+    # Restricting placebo windows to analysis_start..analysis_end excludes placebo_2 (Oct 22)
+    report_win = IncidentImpactJob(
+        spark_cfg=spark_cfg,
+        params=ImpactParams(),
+        placebo_weeks=4,
+        placebo_exclusion_hours=3,
+        confidences_used=("high", "medium"),
+        spark=spark,
+        project_root=tmp_path,
+        matches_dir=matches_dir,
+        obs_dir=obs_dir,
+        analysis_start="2026-10-01 00:00:00",
+        analysis_end="2026-10-18 23:59:59",
+        restrict_placebo_to_window=True,
+    ).run()
+    assert report_win["primary"]["placebo_n"] == 1
+
+    # Snapshot versionAsOf=0 keeps reading v0 even after obs_dir is overwritten to v1
+    spark.createDataFrame(obs_rows[:5], schema=_arrow_schema_to_spark(GOLD_OBSERVATION_CONGESTION_SCHEMA)).write.format(
+        "delta"
+    ).mode("overwrite").save(str(obs_dir))
+    report_snap = IncidentImpactJob(
+        spark_cfg=spark_cfg,
+        params=ImpactParams(),
+        placebo_weeks=4,
+        placebo_exclusion_hours=3,
+        confidences_used=("high", "medium"),
+        spark=spark,
+        project_root=tmp_path,
+        matches_dir=matches_dir,
+        obs_dir=obs_dir,
+        snapshots={"observation_congestion": {"version": 0}},
+    ).run()
+    assert report_snap["funnel"]["analysed_pairs"] == 1
+    assert report_snap["input_snapshots"]["observation_congestion"] == {"version": 0, "pinned": True}

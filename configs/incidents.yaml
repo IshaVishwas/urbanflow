@@ -43,3 +43,15 @@ incidents:
     - 45
   bootstrap_resamples: 1000
   bootstrap_seed: 42
+
+  # Optional Delta snapshot pinning (version or timestamp) for reproducible published findings.
+  # Pre-December snapshot current when published findings were generated (2026-12-22T15:45:18Z):
+  snapshots:
+    observation_congestion:
+      version: 1
+    crash_link_matches:
+      version: 1
+    dim_links:
+      version: 2
+    crashes:
+      version: 1

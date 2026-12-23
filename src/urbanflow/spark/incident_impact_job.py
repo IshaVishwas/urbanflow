@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import yaml
+from delta.tables import DeltaTable
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
@@ -125,6 +126,7 @@ def load_impact_settings(path: Path) -> dict[str, Any]:
         "confidences_used": tuple(str(c) for c in inc.get("confidences_used", ["high", "medium"])),
         "bootstrap_resamples": int(inc.get("bootstrap_resamples", 1000)),
         "bootstrap_seed": int(inc.get("bootstrap_seed", 42)),
+        "snapshots": dict(inc.get("snapshots") or {}),
     }
 
 
@@ -256,6 +258,9 @@ class IncidentImpactJob:
         write_docs: bool = False,
         analysis_start: str | None = "2026-09-01 00:00:00",
         analysis_end: str | None = "2026-11-30 23:59:59",
+        restrict_placebo_to_window: bool = True,
+        baseline_mode: str = "noncausal",
+        snapshots: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.spark_cfg = spark_cfg
         self.v1_params = params
@@ -272,13 +277,51 @@ class IncidentImpactJob:
         self.write_docs = write_docs
         self.analysis_start = analysis_start
         self.analysis_end = analysis_end
+        self.restrict_placebo_to_window = restrict_placebo_to_window
+        self.baseline_mode = baseline_mode
+        self.snapshots = snapshots or {}
 
         self.matches_dir = matches_dir or (spark_cfg.gold_dir / "crash_link_matches")
-        self.obs_dir = obs_dir or (spark_cfg.gold_dir / "observation_congestion")
+        if obs_dir is not None:
+            self.obs_dir = obs_dir
+        elif baseline_mode == "causal":
+            self.obs_dir = spark_cfg.gold_dir / "live" / "observation_scores_causal"
+        else:
+            self.obs_dir = spark_cfg.gold_dir / "observation_congestion"
         self.impacts_dir = spark_cfg.gold_dir / "incident_impacts"
         self.link_summary_dir = spark_cfg.gold_dir / "incident_link_summary"
         self.direction_pairs_dir = spark_cfg.gold_dir / "direction_pairs"
         self.reports_dir = spark_cfg.gold_dir / "_reports"
+
+    @staticmethod
+    def _read_delta_table(
+        spark: SparkSession, table_path: Path, snap: dict[str, Any] | None
+    ) -> tuple[Any, dict[str, Any]]:
+        reader = spark.read.format("delta")
+        pinned = False
+        if snap and snap.get("version") is not None:
+            reader = reader.option("versionAsOf", int(snap["version"]))
+            pinned = True
+        elif snap and snap.get("timestamp") is not None:
+            reader = reader.option("timestampAsOf", str(snap["timestamp"]))
+            pinned = True
+        df = reader.load(str(table_path))
+        hist = DeltaTable.forPath(spark, str(table_path)).history(100)
+        if snap and snap.get("version") is not None:
+            ver = int(snap["version"])
+        elif snap and snap.get("timestamp") is not None:
+            ts_str = str(snap["timestamp"])
+            row = (
+                hist.filter(F.col("timestamp") <= F.to_timestamp(F.lit(ts_str)))
+                .orderBy(F.col("version").desc())
+                .select("version")
+                .first()
+            )
+            ver = int(row["version"]) if row else None
+        else:
+            row = hist.orderBy(F.col("version").desc()).select("version").first()
+            ver = int(row["version"]) if row else None
+        return df, {"version": ver, "pinned": pinned}
 
     def run(self) -> dict[str, Any]:
         t0 = time.perf_counter()
@@ -288,7 +331,14 @@ class IncidentImpactJob:
         prim_p = self.primary_params
 
         try:
-            matches_raw = spark.read.format("delta").load(str(self.matches_dir))
+            obs_key = (
+                "observation_scores_causal"
+                if self.baseline_mode == "causal"
+                else "observation_congestion"
+            )
+            matches_raw, matches_snap = self._read_delta_table(
+                spark, self.matches_dir, self.snapshots.get("crash_link_matches")
+            )
             if self.analysis_start:
                 matches_raw = matches_raw.filter(
                     F.col("crash_datetime_local") >= F.lit(self.analysis_start).cast(TimestampNTZType())
@@ -298,9 +348,24 @@ class IncidentImpactJob:
                     F.col("crash_datetime_local") <= F.lit(self.analysis_end).cast(TimestampNTZType())
                 )
             matches_df = matches_raw.cache()
+            obs_raw, obs_snap = self._read_delta_table(
+                spark, self.obs_dir, self.snapshots.get(obs_key)
+            )
+            input_snapshots: dict[str, Any] = {
+                "crash_link_matches": matches_snap,
+                obs_key: obs_snap,
+            }
+            for extra_key, extra_path in (
+                ("dim_links", self.spark_cfg.gold_dir / "dim_links"),
+                ("crashes", self.spark_cfg.silver_dir / "crashes"),
+            ):
+                if (extra_path / "_delta_log").exists():
+                    _, extra_snap = self._read_delta_table(
+                        spark, extra_path, self.snapshots.get(extra_key)
+                    )
+                    input_snapshots[extra_key] = extra_snap
             obs_df = (
-                spark.read.format("delta")
-                .load(str(self.obs_dir))
+                obs_raw
                 .select(
                     "link_id",
                     "data_as_of_local",
@@ -386,6 +451,15 @@ class IncidentImpactJob:
                 F.max("data_as_of_local").alias("max_ts"),
             ).first()
             min_ts, max_ts = obs_bounds["min_ts"], obs_bounds["max_ts"]
+            if self.restrict_placebo_to_window:
+                if self.analysis_start:
+                    win_start = datetime.fromisoformat(self.analysis_start)
+                    if min_ts is None or win_start > min_ts:
+                        min_ts = win_start
+                if self.analysis_end:
+                    win_end = datetime.fromisoformat(self.analysis_end)
+                    if max_ts is None or win_end < max_ts:
+                        max_ts = win_end
 
             week_offsets = [k for k in range(-self.placebo_weeks, self.placebo_weeks + 1) if k != 0]
             all_link_crashes = matches_df.select(
@@ -872,6 +946,9 @@ class IncidentImpactJob:
                 "format": "delta",
                 "executed_at_utc": datetime.now(timezone.utc).isoformat(),
                 "elapsed_seconds": round(elapsed, 2),
+                "baseline_mode": self.baseline_mode,
+                "restrict_placebo_to_window": self.restrict_placebo_to_window,
+                "input_snapshots": input_snapshots,
                 "analysis_window": {
                     "start": self.analysis_start,
                     "end": self.analysis_end,
@@ -1176,6 +1253,24 @@ def main(argv: list[str] | None = None) -> int:
         default=False,
         help="Also overwrite docs/incident_impact_findings.md (default: False).",
     )
+    parser.add_argument(
+        "--baseline",
+        choices=["noncausal", "causal"],
+        default="noncausal",
+        help="Baseline source: noncausal (observation_congestion) or causal (observation_scores_causal).",
+    )
+    parser.add_argument(
+        "--no-snapshots",
+        action="store_true",
+        default=False,
+        help="Ignore snapshot pins in configs/incidents.yaml and read latest Delta versions.",
+    )
+    parser.add_argument(
+        "--no-restrict-placebo-window",
+        action="store_true",
+        default=False,
+        help="Do not restrict placebo window start/end to analysis_start..analysis_end.",
+    )
     args = parser.parse_args(argv)
 
     project_root = Path.cwd().resolve()
@@ -1195,6 +1290,9 @@ def main(argv: list[str] | None = None) -> int:
         write_docs=args.write_docs,
         analysis_start=settings["analysis_start"],
         analysis_end=settings["analysis_end"],
+        restrict_placebo_to_window=not args.no_restrict_placebo_window,
+        baseline_mode=args.baseline,
+        snapshots={} if args.no_snapshots else settings["snapshots"],
     )
     report = job.run()
     p = report["primary"]
