@@ -203,3 +203,27 @@ def test_crash_pagination_road_filter_and_snapshot_time_alignment() -> None:
     res_snap = evaluate_live_status(pd.DataFrame(), snap_curr, snap_crashes, near_df)
     assert res_snap["using_live"] is False
     assert res_snap["crash_df"]["collision_id"].tolist() == ["snap-1"]
+
+
+def test_live_map_stale_traffic_crash_toggle_off_and_honest_caption(monkeypatch: pytest.MonkeyPatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    root = Path(__file__).resolve().parent.parent.parent
+    if not (root / "demo_data" / "tables" / "recent_crashes.parquet").exists():
+        pytest.skip("demo_data/ not present")
+
+    monkeypatch.setenv("URBANFLOW_DATA_MODE", "demo")
+    monkeypatch.setenv("URBANFLOW_PROJECT_ROOT", str(root))
+
+    # Mock stale/empty traffic response + fresh crash response
+    with patch("urbanflow_dash.live_source.fetch_live_traffic_raw", return_value=[]):
+        at = AppTest.from_file(str(root / "dashboard" / "pages" / "1_Live_Map.py"), default_timeout=30).run()
+    assert not at.exception
+    assert len(at.checkbox) == 1
+    cb = at.checkbox[0]
+    assert cb.value is False
+    assert "22–23 Dec" in cb.label
+    caps = " ".join(c.value for c in at.caption)
+    assert "11 Dec" in caps
+    assert "22–23 Dec" in caps
+    assert "Crash dots are not from the same time as the road colours." in caps

@@ -105,12 +105,22 @@ def main() -> None:
         if not obs_df.empty:
             obs_df["age_str"] = obs_df["age_minutes"].round(0).astype(int).astype(str) + " min ago"
         moment_label = "Latest (live)" if using_live else f"Latest ({last_date})"
-        crash_label = "Show recent crashes (48h)"
+        c_range = ""
         if not crash_df.empty and "crash_datetime_local" in crash_df.columns:
-            max_c = pd.to_datetime(crash_df["crash_datetime_local"]).max()
-            if pd.notna(max_c):
-                crash_label = f"Show recent crashes (48h up to {max_c.strftime('%d %b')})"
-        show_crashes = st.checkbox(crash_label, value=True)
+            c_dt = pd.to_datetime(crash_df["crash_datetime_local"]).dropna()
+            if not c_dt.empty:
+                c_min, c_max = c_dt.min(), c_dt.max()
+                c_range = (
+                    f"{c_min.day}–{c_max.strftime('%d %b')}"
+                    if (c_min.year, c_min.month) == (c_max.year, c_max.month)
+                    else f"{c_min.strftime('%d %b')}–{c_max.strftime('%d %b')}"
+                )
+        if using_live:
+            crash_label = f"Show recent crashes (48h up to {c_range})" if c_range else "Show recent crashes (48h)"
+            show_crashes = st.checkbox(crash_label, value=True)
+        else:
+            crash_label = f"Show crashes reported {c_range}" if c_range else "Show snapshot crashes"
+            show_crashes = st.checkbox(crash_label, value=False)
     else:
         r1, r2 = st.columns(2)
         sel_date = r1.date_input("Date", value=date(2026, 11, 13), min_value=date(2026, 9, 1), max_value=date(2026, 11, 30))
@@ -203,12 +213,17 @@ def main() -> None:
     )
     st.pydeck_chart(deck, use_container_width=True)
     if mode == "Latest available":
-        src_tag = "live" if using_live else "snapshot"
         t_max = pd.to_datetime(obs_df["data_as_of_local"]).max() if not obs_df.empty and "data_as_of_local" in obs_df.columns else None
         t_lbl = t_max.strftime("%d %b, %H:%M ET") if pd.notna(t_max) else last_date
-        c_max = pd.to_datetime(crash_df["crash_datetime_local"]).max() if not crash_df.empty and "crash_datetime_local" in crash_df.columns else None
-        c_lbl = c_max.strftime("%d %b") if pd.notna(c_max) else last_date
-        st.caption(f"Traffic: {t_lbl} ({src_tag}) · Crashes: 48 h up to {c_lbl} ({src_tag})")
+        if using_live:
+            st.caption(f"Traffic: {t_lbl} (live) · Crashes: 48 h up to {c_range or last_date} (live)")
+        else:
+            t_short = t_max.strftime("%d %b") if pd.notna(t_max) else "11 Dec"
+            st.caption(
+                f"Traffic: latest readings {t_short} (NYC traffic feed paused) · "
+                f"Crashes: {c_range or 'snapshot'} (crash feed is more recent). "
+                "Crash dots are not from the same time as the road colours."
+            )
     st.caption(
         "Legend: 🟢 Normal (<20% slower) · 🟡 Moderate (20–40%) · 🟠 Heavy (40–60%) · 🔴 Severe (>60%) · Red dots: recent crashes."
     )
