@@ -24,7 +24,7 @@ def test_dagbag_loads_without_import_errors() -> None:
 
 def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> None:
     dagbag = DagBag(dag_folder=_DAGS_DIR)
-    live = dagbag.get_dag("urbanflow_live")
+    live = dagbag.dags.get("urbanflow_live")
     assert live is not None
     assert live.catchup is False
     assert live.max_active_runs == 1
@@ -42,7 +42,7 @@ def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> Non
     assert live.get_task("current_congestion").trigger_rule == "none_failed_min_one_success"
     assert live.get_task("freshness_check").trigger_rule == "none_failed_min_one_success"
 
-    rec = dagbag.get_dag("urbanflow_reconcile")
+    rec = dagbag.dags.get("urbanflow_reconcile")
     assert rec is not None
     assert rec.catchup is False
     assert rec.max_active_runs == 1
@@ -53,7 +53,7 @@ def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> Non
 
 def test_urbanflow_pipeline_structure_retries_timeouts_and_concurrency() -> None:
     dagbag = DagBag(dag_folder=_DAGS_DIR)
-    dag = dagbag.get_dag("urbanflow_pipeline")
+    dag = dagbag.dags.get("urbanflow_pipeline")
     assert dag is not None
     assert dag.catchup is False
     assert dag.max_active_runs == 1

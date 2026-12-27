@@ -14,7 +14,16 @@ End-to-end NYC expressway traffic lakehouse and quasi-experimental crash-impact 
 
 ## Key Finding
 
-Across **1,316 unique crashes** (**2,235** crash-road windows from **21,242** cleaned Sep–Nov 2026 crashes in the pinned snapshot, alongside **1.80M** Sep–Nov speed readings / **2.04M** through 11 Dec and **84.4%** readings accepted), motor vehicle crashes make a sustained expressway slowdown **1.6x more likely** (**19.82%** after crashes vs **12.23%** on comparable normal-week windows, **+7.60 percentage points**, 95% cluster-bootstrap CI **5.78–9.33**), with a median recovery of **~59 min** and **~149 s** extra travel time per trip.
+**Crashes make a sustained expressway slowdown 1.6x more likely: 19.82% vs 12.23% of comparable normal-week windows, Sep–Nov 2026.**
+
+| Metric | Value |
+|---|---|
+| Extra slowdown | **+7.60 points** (95% CI 5.78–9.33) |
+| Unique crashes analysed | **1,316** (2,235 crash-road windows, from 21,242 cleaned Sep–Nov crashes) |
+| Speed readings | **1.80M** Sep–Nov (2.04M through 11 Dec) |
+| Readings accepted | **84.4%** |
+| Median recovery | **~59 min** |
+| Extra time per affected trip | **~149 s** |
 
 - **Clean-start check:** Restricting to windows that were uncongested beforehand keeps the effect strong (**1.9x**, **+8.39** percentage points).
 - **Causal (past-only) baselines:** Using strictly backward-looking baselines yields **+7.14** percentage points.
@@ -85,21 +94,27 @@ flowchart LR
    python -m urbanflow.ingestion.backfill --start-month 2026-09 --end-month 2026-11
    python -m urbanflow.ingestion.crash_loader --start-month 2026-09 --end-month 2026-11
    ```
-3. **Run the Spark + Delta pipeline in Docker:**
+3. **Run the full pipeline via Airflow 3 (recommended):**
    ```bash
    docker compose build spark
-   docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full
-   ```
-4. **Start Airflow 3 (optional orchestration UI at `http://localhost:8080`):**
-   ```bash
    docker compose -f docker-compose.airflow.yml up -d --build
+   # Open http://localhost:8080 and trigger urbanflow_pipeline
+   # (ingest -> traffic Silver/Gold -> crash Silver -> dim_links -> crash match -> incident impact + quality gates)
    ```
-5. **Start the Dashboard locally (`http://localhost:8501`):**
+   Or run each Spark + Delta job manually in Docker:
+   ```bash
+   docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full
+   docker compose run --rm spark python -m urbanflow.spark.crash_silver_job
+   docker compose run --rm spark python -m urbanflow.spark.dim_links_job
+   docker compose run --rm spark python -m urbanflow.spark.crash_match_job
+   docker compose run --rm spark python -m urbanflow.spark.incident_impact_job
+   ```
+4. **Start the Dashboard locally (`http://localhost:8501`):**
    ```bash
    docker compose up -d --build dashboard
    ```
    > **Windows note:** Docker Desktop bind mounts on Windows do not reliably trigger Streamlit's file watcher; recreate the container after code changes with `docker compose up -d --force-recreate dashboard`.
-6. **Refresh the Cloud demo snapshot (`demo_data/`):**
+5. **Refresh the Cloud demo snapshot (`demo_data/`):**
    ```bash
    docker compose run --rm -v ./demo_data:/app/demo_data -v ./scripts:/app/scripts:ro dashboard python scripts/export_demo_snapshot.py
    ```

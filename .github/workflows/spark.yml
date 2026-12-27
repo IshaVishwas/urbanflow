@@ -30,6 +30,20 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install --timeout 120 --retries 5 -e ".[spark,dev]"
+      - name: Cache Delta Lake Ivy2 jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.ivy2*
+          key: ${{ runner.os }}-ivy2-delta-4.5.0
+      - name: Prefetch Delta Lake jars
+        run: |
+          set -e
+          for attempt in 1 2 3 4 5; do
+            python -c "from delta import configure_spark_with_delta_pip; from pyspark.sql import SparkSession; b = SparkSession.builder.appName('prefetch').master('local[1]').config('spark.sql.extensions', 'io.delta.sql.DeltaSparkSessionExtension').config('spark.sql.catalog.spark_catalog', 'org.apache.spark.sql.delta.catalog.DeltaCatalog'); s = configure_spark_with_delta_pip(b).getOrCreate(); s.stop()" && break
+            echo "Delta jar prefetch attempt $attempt failed, retrying..." >&2
+            sleep 5
+          done
+          cp ~/.ivy2*/jars/*.jar "$(python -c 'import pyspark, pathlib; print(pathlib.Path(pyspark.__file__).parent / "jars")')/"
       - name: Run CI-safe Spark + Delta tests on synthetic fixtures
         env:
           PYTHONPATH: ${{ github.workspace }}/src
