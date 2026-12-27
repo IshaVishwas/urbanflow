@@ -1,0 +1,1151 @@
+[
+  {
+    "run_id": "scheduled__2026-12-23T19_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T190012Z_ece5dd2c",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.785
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T18_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T183012Z_3f0439ac",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-23T14:51:47.332Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.126
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T183005Z_ad42f7f0",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.953
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T18_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T180016Z_d5359ca9",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-23T14:51:47.332Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.946
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T180003Z_aec0313b",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.349
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T17_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T173011Z_d11eeb67",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-23T14:51:47.332Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.978
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T173004Z_197b2543",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.018
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T17_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T170007Z_9686efa6",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-23T14:51:47.332Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.786
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T170002Z_f7dac6f2",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.328
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T16_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T163938Z_a1e9a4b4",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-23T14:51:47.332Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.248
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T163934Z_c0de6a5b",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.99
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T15_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "crash_silver_cdc": {
+        "run_id": "20261223T163526Z_22c53300",
+        "cdc_mode": true,
+        "out_of_analysis_window": {
+          "total": 40522,
+          "by_year": {
+            "2013": 5,
+            "2015": 10,
+            "2016": 2176,
+            "2017": 460,
+            "2018": 1475,
+            "2019": 1470,
+            "2020": 820,
+            "2021": 4371,
+            "2022": 9325,
+            "2023": 1547,
+            "2024": 2641,
+            "2025": 9582,
+            "2026": 6640
+          }
+        },
+        "counts": {
+          "input_rows": 32864,
+          "accepted_rows": 25662,
+          "quarantined_rows": 7202,
+          "dst_ambiguous_accepted_rows": 25,
+          "injury_crashes_accepted": 12150,
+          "fatal_crashes_accepted": 54
+        },
+        "cdc_summary": {
+          "inserted": 25660,
+          "updated": 2,
+          "identical_duplicates": 6388,
+          "history_rows": 2,
+          "changed_fields": {
+            "crash_datetime_local": 1,
+            "number_of_persons_injured": 1
+          },
+          "changed_collision_ids": [
+            "152e991c4c121ce90c1ae7f871fc765d",
+            "575392880bcc6adde15bedc38664f5c2"
+          ]
+        }
+      },
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T161548Z_adef1acc",
+        "rescanned_rows": 8909,
+        "already_present_rows": 0,
+        "new_rows": 8909,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-23T14:51:47.332Z",
+        "max_event_time_received": "2026-12-20T23:52:00",
+        "freshness_lag_hours": 59.41,
+        "api_seconds": 36.086
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T161544Z_e91a1128",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.492
+      },
+      "live_silver_causal": {
+        "status": "completed",
+        "batches": [
+          "20261223T091223Z_cddaff54",
+          "20261223T095638Z_b5eac871"
+        ],
+        "silver_input": 11998,
+        "silver_accepted": 0,
+        "silver_quarantined": 11998,
+        "causal_scored": 0,
+        "crash_cdc": {
+          "inserted": 25660,
+          "updated": 2,
+          "identical_duplicates": 6388,
+          "history_rows": 2,
+          "changed_fields": {
+            "crash_datetime_local": 1,
+            "number_of_persons_injured": 1
+          },
+          "changed_collision_ids": [
+            "152e991c4c121ce90c1ae7f871fc765d",
+            "575392880bcc6adde15bedc38664f5c2"
+          ]
+        },
+        "elapsed_seconds": 853.04
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T14_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T144935Z_c98cc5bf",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.252
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T144931Z_44ce0153",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.403
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T14_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T141612Z_8f6b724f",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.615
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T141606Z_05c62fa6",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.759
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T13_29_01.816881_00_00",
+    "run_kind": "urbanflow_pipeline",
+    "has_gates": true,
+    "tasks": {
+      "gate_crash_match": {
+        "stage": "crash_match",
+        "passed": true,
+        "summary": "crash_match: high=2244, unmapped_aliases=0",
+        "failures": [],
+        "warnings": [],
+        "warning_details": {},
+        "reason": ""
+      },
+      "gate_crashes": {
+        "stage": "crashes",
+        "passed": true,
+        "summary": "crashes: input=32058, quarantined=6600, share=0.0307, identical_dup_share=0.1807, out_dup_ids=0",
+        "failures": [],
+        "warnings": [
+          "identical crash republish share 0.1807 (5794/32058) exceeds soft threshold 0.0500"
+        ],
+        "warning_details": {
+          "identical_republish_share": 0.180735
+        },
+        "reason": ""
+      },
+      "gate_dim_links": {
+        "stage": "dim_links",
+        "passed": true,
+        "summary": "dim_links: count=84/84, bad=0",
+        "failures": [],
+        "warnings": [],
+        "warning_details": {},
+        "reason": ""
+      },
+      "gate_gold_traffic": {
+        "stage": "gold_traffic",
+        "passed": true,
+        "summary": "gold_traffic: obs_rows=2038511, silver_accepted=2038511, insufficient_history_share=0.0000",
+        "failures": [],
+        "warnings": [],
+        "warning_details": {},
+        "reason": ""
+      },
+      "gate_incident_impact": {
+        "stage": "incident_impact",
+        "passed": true,
+        "summary": "incident_impact: analysed_pairs=2460, lift_ci_95_pp=[6.15, 10.07]",
+        "failures": [],
+        "warnings": [],
+        "warning_details": {},
+        "reason": ""
+      },
+      "gate_silver_traffic": {
+        "stage": "silver_traffic",
+        "passed": true,
+        "summary": "silver_traffic: input=5999, accepted=0, quarantine_share=0.0000, input_dup_id_share=1.0000, out_dup_ids=0, out_dup_obs=0",
+        "failures": [],
+        "warnings": [
+          "input duplicate_socrata_row_id share 1.0000 (5999/5999) exceeds soft threshold 0.0100 | breakdown={'reconcile': 5999}"
+        ],
+        "warning_details": {
+          "duplicate_socrata_row_id_by_source": {
+            "reconcile": 5999
+          },
+          "duplicate_socrata_row_id_share": 1.0
+        },
+        "reason": ""
+      },
+      "ingest_crashes": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "ingest_traffic": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "silver_gold_traffic": {
+        "mode": "incremental",
+        "new_batches": [],
+        "new_bronze_rows": 0,
+        "affected_links": [],
+        "silver_version": null,
+        "gold_versions": {},
+        "status": "no_new_batches"
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T13_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T133316Z_d8670681",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.374
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T133039Z_eba5be3a",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.655
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T13_17_37.620967_00_00",
+    "run_kind": "urbanflow_pipeline",
+    "has_gates": true,
+    "tasks": {
+      "gate_crashes": {
+        "stage": "crashes",
+        "passed": false,
+        "summary": "crashes: input=32058, quarantined=6600, share=0.2059, identical_dup_share=0.1807, out_dup_ids=0",
+        "failures": [
+          "crash quarantine_share 0.2059 exceeds max 0.1000"
+        ],
+        "warnings": [
+          "identical crash republish share 0.1807 (5794/32058) exceeds soft threshold 0.0500"
+        ],
+        "warning_details": {
+          "identical_republish_share": 0.180735
+        },
+        "reason": "crash quarantine_share 0.2059 exceeds max 0.1000"
+      },
+      "gate_gold_traffic": {
+        "stage": "gold_traffic",
+        "passed": true,
+        "summary": "gold_traffic: obs_rows=2038511, silver_accepted=2038511, insufficient_history_share=0.0000",
+        "failures": [],
+        "warnings": [],
+        "warning_details": {},
+        "reason": ""
+      },
+      "gate_silver_traffic": {
+        "stage": "silver_traffic",
+        "passed": true,
+        "summary": "silver_traffic: input=5999, accepted=0, quarantine_share=0.0000, input_dup_id_share=1.0000, out_dup_ids=0, out_dup_obs=0",
+        "failures": [],
+        "warnings": [
+          "input duplicate_socrata_row_id share 1.0000 (5999/5999) exceeds soft threshold 0.0100 | breakdown={'reconcile': 5999}"
+        ],
+        "warning_details": {
+          "duplicate_socrata_row_id_by_source": {
+            "reconcile": 5999
+          },
+          "duplicate_socrata_row_id_share": 1.0
+        },
+        "reason": ""
+      },
+      "ingest_crashes": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "ingest_traffic": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "silver_gold_traffic": {
+        "mode": "incremental",
+        "new_batches": [],
+        "new_bronze_rows": 0,
+        "affected_links": [],
+        "silver_version": null,
+        "gold_versions": {},
+        "status": "no_new_batches"
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T13_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T131221Z_3f063985",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.282
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T131154Z_18723b22",
+        "rescanned_rows": 0,
+        "already_present_rows": 0,
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.758
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T12_57_12.630439_00_00",
+    "run_kind": "urbanflow_pipeline",
+    "has_gates": true,
+    "tasks": {
+      "gate_silver_traffic": {
+        "stage": "silver_traffic",
+        "passed": false,
+        "summary": "silver_traffic: input=5999, accepted=0, quarantine_share=1.0000, input_dup_id_share=1.0000, out_dup_ids=0, out_dup_obs=0",
+        "failures": [
+          "accepted_rows must be > 0 when input_rows > 0 (got 0)",
+          "quarantine_share 1.0000 exceeds max 0.2500"
+        ],
+        "warnings": [
+          "input duplicate_socrata_row_id share 1.0000 (5999/5999) exceeds soft threshold 0.0100 | breakdown={'reconcile': 5999}"
+        ],
+        "warning_details": {
+          "duplicate_socrata_row_id_by_source": {
+            "reconcile": 5999
+          },
+          "duplicate_socrata_row_id_share": 1.0
+        },
+        "reason": "accepted_rows must be > 0 when input_rows > 0 (got 0); quarantine_share 1.0000 exceeds max 0.2500"
+      },
+      "ingest_crashes": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "ingest_traffic": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "silver_gold_traffic": {
+        "mode": "incremental",
+        "new_batches": [
+          "20261223T095638Z_b5eac871"
+        ],
+        "new_bronze_rows": 5999,
+        "affected_links": [
+          "4329507",
+          "4362244",
+          "4362249",
+          "4362250",
+          "4362251",
+          "4362314",
+          "4362342",
+          "4456496",
+          "4456497",
+          "4456498",
+          "4456500",
+          "4456506",
+          "4575278",
+          "4616192",
+          "4616193",
+          "4616194",
+          "4616195",
+          "4616197",
+          "4616198",
+          "4616199",
+          "4616200",
+          "4616201",
+          "4616202",
+          "4616203",
+          "4616206",
+          "4616208",
+          "4616209",
+          "4616211",
+          "4616212",
+          "4616213",
+          "4616214",
+          "4616215",
+          "4616220",
+          "4616223",
+          "4616226",
+          "4616228",
+          "4616229",
+          "4616239",
+          "4616241",
+          "4616246",
+          "4616247",
+          "4616250",
+          "4616252",
+          "4616253",
+          "4616257",
+          "4616259",
+          "4616260",
+          "4616261",
+          "4616266",
+          "4616267",
+          "4616271",
+          "4616272",
+          "4616276",
+          "4616297",
+          "4616298",
+          "4616299",
+          "4616300",
+          "4616305",
+          "4616309",
+          "4616310",
+          "4616312",
+          "4616318",
+          "4616319",
+          "4616328",
+          "4616329",
+          "4616332",
+          "4616333",
+          "4616339",
+          "4616340",
+          "4616342",
+          "4616350",
+          "4616351",
+          "4616352",
+          "4616353",
+          "4616354",
+          "4616355",
+          "4616356",
+          "4616357",
+          "4616364",
+          "4620298",
+          "4620314",
+          "4620330",
+          "4620331",
+          "4620332"
+        ],
+        "silver_version": 4,
+        "gold_versions": {
+          "segment_baselines": 8,
+          "observation_congestion": 8,
+          "hourly_segment_metrics": 8,
+          "borough_period_metrics": 8
+        },
+        "status": "completed"
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T12_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T123006Z_085d6651",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.231
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T123002Z_391a3099",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.069
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T12_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T120806Z_6e4756fc",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.305
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T120801Z_17fe6705",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.945
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T10_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T103412Z_78312e8e",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.241
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T103351Z_86f9feb6",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 16.447
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T10_00_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T100007Z_8c9dfd18",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.996
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T100002Z_0d9974b8",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.479
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_39_53.943241_00_00",
+    "run_kind": "urbanflow_pipeline",
+    "has_gates": true,
+    "tasks": {
+      "gate_silver_traffic": {
+        "stage": "silver_traffic",
+        "passed": false,
+        "summary": "silver_traffic: input=259910, accepted=235946, quarantine_share=0.0922, dup_id_share=0.0267",
+        "failures": [
+          "duplicate_socrata_row_id share 0.0267 exceeds max 0.0100"
+        ],
+        "reason": "duplicate_socrata_row_id share 0.0267 exceeds max 0.0100"
+      },
+      "ingest_crashes": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "ingest_traffic": {
+        "new_rows": 0,
+        "months": [
+          "2026-11"
+        ],
+        "status": "completed"
+      },
+      "silver_gold_traffic": {
+        "mode": "incremental",
+        "new_batches": [
+          "20261222T180115Z_fd6fe0ec",
+          "20261222T181000Z_b1c9c7f8",
+          "20261223T091223Z_cddaff54"
+        ],
+        "new_bronze_rows": 259910,
+        "affected_links": [
+          "4329507",
+          "4362244",
+          "4362249",
+          "4362250",
+          "4362251",
+          "4362314",
+          "4362342",
+          "4456496",
+          "4456497",
+          "4456498",
+          "4456500",
+          "4456506",
+          "4575278",
+          "4616192",
+          "4616193",
+          "4616194",
+          "4616195",
+          "4616197",
+          "4616198",
+          "4616199",
+          "4616200",
+          "4616201",
+          "4616202",
+          "4616203",
+          "4616206",
+          "4616208",
+          "4616209",
+          "4616211",
+          "4616212",
+          "4616213",
+          "4616214",
+          "4616215",
+          "4616220",
+          "4616223",
+          "4616226",
+          "4616228",
+          "4616229",
+          "4616239",
+          "4616241",
+          "4616246",
+          "4616247",
+          "4616250",
+          "4616252",
+          "4616253",
+          "4616257",
+          "4616259",
+          "4616260",
+          "4616261",
+          "4616266",
+          "4616267",
+          "4616271",
+          "4616272",
+          "4616276",
+          "4616297",
+          "4616298",
+          "4616299",
+          "4616300",
+          "4616305",
+          "4616309",
+          "4616310",
+          "4616312",
+          "4616318",
+          "4616319",
+          "4616328",
+          "4616329",
+          "4616332",
+          "4616333",
+          "4616339",
+          "4616340",
+          "4616342",
+          "4616350",
+          "4616351",
+          "4616352",
+          "4616353",
+          "4616354",
+          "4616355",
+          "4616356",
+          "4616357",
+          "4616364",
+          "4620298",
+          "4620314",
+          "4620330",
+          "4620331",
+          "4620332"
+        ],
+        "silver_version": 4,
+        "gold_versions": {
+          "segment_baselines": 7,
+          "observation_congestion": 7,
+          "hourly_segment_metrics": 7,
+          "borough_period_metrics": 7
+        },
+        "status": "completed"
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_39_41.530195_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093948Z_5b6c273e",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.392
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093943Z_195cc4bf",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.83
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_37_40.922705_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093747Z_015c869f",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.463
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093742Z_9f684d81",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.042
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_36_11.772820_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093619Z_098c02d7",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.396
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093614Z_89c4895f",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.176
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_34_32.814315_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093439Z_1f74b06a",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.541
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093434Z_b8147ec3",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 2.625
+      }
+    }
+  },
+  {
+    "run_id": "manual__2026-12-23T09_32_53.380648_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093259Z_1cb467cb",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.449
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093256Z_8614a77b",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.643
+      }
+    }
+  },
+  {
+    "run_id": "scheduled__2026-12-23T09_30_00_00_00",
+    "run_kind": "urbanflow_live",
+    "has_gates": false,
+    "tasks": {
+      "live_ingest_crashes": {
+        "source": "crashes",
+        "mode": "fast",
+        "batch_id": "20261223T093007Z_4715c59a",
+        "new_rows": 0,
+        "watermark_before": "2026-12-22T14:27:45.803Z",
+        "watermark_after": "2026-12-22T14:27:45.803Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 3.828
+      },
+      "live_ingest_traffic": {
+        "source": "traffic",
+        "mode": "fast",
+        "batch_id": "20261223T093003Z_39ffa4eb",
+        "new_rows": 0,
+        "watermark_before": "2026-12-11T18:19:18.262Z",
+        "watermark_after": "2026-12-11T18:19:18.262Z",
+        "max_event_time_received": null,
+        "freshness_lag_hours": null,
+        "api_seconds": 1.789
+      }
+    }
+  }
+]

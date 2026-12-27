@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+_DASH_DIR = str(Path(__file__).resolve().parent)
+if _DASH_DIR not in sys.path:
+    sys.path.insert(0, _DASH_DIR)
 
 st.set_page_config(page_title="UrbanFlow", page_icon=":material/traffic:", layout="wide")
 

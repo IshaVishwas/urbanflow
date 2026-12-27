@@ -23,6 +23,7 @@ services:
       - ./dashboard/.streamlit:/app/.streamlit:ro
       - ./tests/dashboard:/app/tests/dashboard:ro
       - ./data:/app/data:ro
+      - ./demo_data:/app/demo_data:ro
       - ./configs:/app/configs:ro
       - ./docs:/app/docs:ro
       - ./airflow/alerts:/app/airflow/alerts:ro

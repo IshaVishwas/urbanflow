@@ -1,0 +1,117 @@
+{
+  "engine": "spark",
+  "format": "delta",
+  "cdc_mode": true,
+  "analysis_start": "2026-09-01",
+  "run_id": "20261223T163526Z_22c53300",
+  "executed_at_utc": "2026-12-23T16:35:26.998010+00:00",
+  "bronze_source_dir": "data/bronze/nyc_crashes",
+  "bronze_files_read": 1252,
+  "out_of_analysis_window": {
+    "total": 40522,
+    "by_year": {
+      "2013": 5,
+      "2015": 10,
+      "2016": 2176,
+      "2017": 460,
+      "2018": 1475,
+      "2019": 1470,
+      "2020": 820,
+      "2021": 4371,
+      "2022": 9325,
+      "2023": 1547,
+      "2024": 2641,
+      "2025": 9582,
+      "2026": 6640
+    }
+  },
+  "counts": {
+    "input_rows": 32864,
+    "accepted_rows": 25662,
+    "quarantined_rows": 7202,
+    "dst_ambiguous_accepted_rows": 25,
+    "injury_crashes_accepted": 12150,
+    "fatal_crashes_accepted": 54
+  },
+  "reconciliation": {
+    "input_equals_accepted_plus_quarantined": true,
+    "difference": 0
+  },
+  "rejection_reason_counts": {
+    "duplicate_collision_id": 6388,
+    "missing_coordinates": 221,
+    "zero_coordinates": 3481
+  },
+  "per_month": {
+    "2026-09": {
+      "accepted": 6750,
+      "quarantined": 1139,
+      "total": 7889
+    },
+    "2026-10": {
+      "accepted": 7601,
+      "quarantined": 1418,
+      "total": 9019
+    },
+    "2026-11": {
+      "accepted": 6896,
+      "quarantined": 3482,
+      "total": 10378
+    },
+    "2026-12": {
+      "accepted": 4415,
+      "quarantined": 1163,
+      "total": 5578
+    }
+  },
+  "per_borough": {
+    "Bronx": {
+      "accepted": 3974,
+      "quarantined": 1216,
+      "total": 5190
+    },
+    "Brooklyn": {
+      "accepted": 8214,
+      "quarantined": 2201,
+      "total": 10415
+    },
+    "Manhattan": {
+      "accepted": 4712,
+      "quarantined": 1522,
+      "total": 6234
+    },
+    "Queens": {
+      "accepted": 6993,
+      "quarantined": 1899,
+      "total": 8892
+    },
+    "Staten Island": {
+      "accepted": 944,
+      "quarantined": 240,
+      "total": 1184
+    },
+    "Unknown": {
+      "accepted": 825,
+      "quarantined": 124,
+      "total": 949
+    }
+  },
+  "delta_versions": {
+    "crashes": 8,
+    "crashes_quarantine": 8
+  },
+  "cdc_summary": {
+    "inserted": 25660,
+    "updated": 2,
+    "identical_duplicates": 6388,
+    "history_rows": 2,
+    "changed_fields": {
+      "crash_datetime_local": 1,
+      "number_of_persons_injured": 1
+    },
+    "changed_collision_ids": [
+      "152e991c4c121ce90c1ae7f871fc765d",
+      "575392880bcc6adde15bedc38664f5c2"
+    ]
+  }
+}

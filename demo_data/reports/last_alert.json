@@ -1,0 +1,9 @@
+{
+  "dag_id": "urbanflow_pipeline",
+  "run_id": "manual__2026-12-23T13:17:37.620967+00:00",
+  "task_id": "gate_crashes",
+  "try_number": 1,
+  "error": "crash quarantine_share 0.2059 exceeds max 0.1000 (unknown_error)",
+  "gate_reason": "crash quarantine_share 0.2059 exceeds max 0.1000",
+  "timestamp": "2026-12-23T13:25:00.507501+00:00"
+}

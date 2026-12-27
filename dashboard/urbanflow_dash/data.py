@@ -6,11 +6,12 @@ import json
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
+import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import yaml
-from deltalake import DeltaTable
 
 
 def get_project_root() -> Path:
@@ -20,12 +21,70 @@ def get_project_root() -> Path:
     return Path.cwd().resolve()
 
 
+def get_data_mode(project_root: Path | None = None) -> Literal["local", "demo"]:
+    """Return 'local' (Delta under data/delta) or 'demo' (Parquet snapshot under demo_data)."""
+    mode = os.environ.get("URBANFLOW_DATA_MODE", "").strip().lower()
+    if mode in ("local", "demo"):
+        return mode  # type: ignore[return-value]
+    root = project_root or get_project_root()
+    if (root / "data" / "delta").exists():
+        return "local"
+    return "demo"
+
+
+def _resolve_root_from_delta_path(table_path: Path) -> Path:
+    # table_path is <root>/data/delta/<layer>/<table>
+    for parent in table_path.parents:
+        if parent.name == "data":
+            return parent.parent
+    return get_project_root()
+
+
+def _demo_table_path(project_root: Path, table_name: str) -> Path:
+    mapped = "observation_congestion" if table_name == "traffic_speeds" else table_name
+    return project_root / "demo_data" / "tables" / f"{mapped}.parquet"
+
+
 def delta_path(project_root: Path, *parts: str) -> Path:
     return project_root / "data" / "delta" / Path(*parts)
 
 
 def delta_table_exists(table_path: Path) -> bool:
+    if get_data_mode(_resolve_root_from_delta_path(table_path)) == "demo":
+        root = _resolve_root_from_delta_path(table_path)
+        return _demo_table_path(root, table_path.name).exists()
     return (table_path / "_delta_log").exists()
+
+
+def _build_pa_filter(
+    filters: list[tuple[str, str, Any]] | None,
+    schema_names: set[str],
+) -> ds.Expression | None:
+    if not filters:
+        return None
+    expr: ds.Expression | None = None
+    for col, op, val in filters:
+        if col not in schema_names:
+            continue
+        f = ds.field(col)
+        if op == "=":
+            cond = f == val
+        elif op == "!=":
+            cond = f != val
+        elif op == "<":
+            cond = f < val
+        elif op == "<=":
+            cond = f <= val
+        elif op == ">":
+            cond = f > val
+        elif op == ">=":
+            cond = f >= val
+        elif op == "in":
+            cond = f.isin(val)
+        else:
+            continue
+        expr = cond if expr is None else (expr & cond)
+    return expr
 
 
 def read_delta_table(
@@ -34,8 +93,19 @@ def read_delta_table(
     filters: list[tuple[str, str, Any]] | None = None,
     version: int | None = None,
 ) -> pd.DataFrame:
-    """Read a Delta table via delta-rs with optional column projection, filters, and version pinning."""
-    if not delta_table_exists(table_path):
+    """Read a table via delta-rs (local mode) or pyarrow.dataset Parquet (demo mode)."""
+    root = _resolve_root_from_delta_path(table_path)
+    if get_data_mode(root) == "demo":
+        pq_path = _demo_table_path(root, table_path.name)
+        if not pq_path.exists():
+            raise FileNotFoundError(f"Demo snapshot file not found: {pq_path}")
+        dset = ds.dataset(str(pq_path), format="parquet")
+        expr = _build_pa_filter(filters, set(dset.schema.names))
+        return dset.to_table(columns=columns, filter=expr).to_pandas()
+
+    from deltalake import DeltaTable
+
+    if not (table_path / "_delta_log").exists():
         raise FileNotFoundError(f"Delta table not found: {table_path}")
     dt = DeltaTable(str(table_path), version=version)
     arrow_tbl = dt.to_pyarrow_table(columns=columns, filters=filters)
@@ -43,8 +113,17 @@ def read_delta_table(
 
 
 def count_delta_rows(table_path: Path, version: int | None = None) -> int:
-    """Count active rows in a Delta table using transaction log metadata when available."""
-    if not delta_table_exists(table_path):
+    """Count active rows using metadata without loading full tables."""
+    root = _resolve_root_from_delta_path(table_path)
+    if get_data_mode(root) == "demo":
+        pq_path = _demo_table_path(root, table_path.name)
+        if not pq_path.exists():
+            return 0
+        return int(pq.read_metadata(str(pq_path)).num_rows)
+
+    from deltalake import DeltaTable
+
+    if not (table_path / "_delta_log").exists():
         return 0
     dt = DeltaTable(str(table_path), version=version)
     try:
@@ -58,14 +137,24 @@ def count_delta_rows(table_path: Path, version: int | None = None) -> int:
 
 
 def load_json_report(path: Path) -> dict[str, Any]:
-    """Load a JSON report or status file safely."""
+    """Load a JSON report or status file safely (routes to demo_data/reports in demo mode)."""
+    root = _resolve_root_from_delta_path(path)
+    if get_data_mode(root) == "demo":
+        demo_rep = root / "demo_data" / "reports" / path.name
+        if not demo_rep.exists():
+            return {}
+        return json.loads(demo_rep.read_text(encoding="utf-8"))
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def load_incidents_snapshots(project_root: Path) -> dict[str, dict[str, Any]]:
-    """Read pinned snapshot versions from configs/incidents.yaml."""
+    """Read pinned snapshot versions from configs/incidents.yaml or demo_data/reports/pinned_snapshots.json."""
+    if get_data_mode(project_root) == "demo":
+        demo_snaps = project_root / "demo_data" / "reports" / "pinned_snapshots.json"
+        if demo_snaps.exists():
+            return dict(json.loads(demo_snaps.read_text(encoding="utf-8")))
     cfg_path = project_root / "configs" / "incidents.yaml"
     if not cfg_path.exists():
         return {}
@@ -177,8 +266,12 @@ def build_coverage_matrix(project_root: Path) -> pd.DataFrame:
     if not delta_table_exists(obs_path):
         return pd.DataFrame()
     dim_df, _ = load_dim_links_pinned(project_root)
-    dt = DeltaTable(str(obs_path))
-    tbl = dt.to_pyarrow_table(columns=["link_id", "local_date"])
+    if get_data_mode(project_root) == "demo":
+        tbl = pq.read_table(str(_demo_table_path(project_root, "observation_congestion")), columns=["link_id", "local_date"])
+    else:
+        from deltalake import DeltaTable
+
+        tbl = DeltaTable(str(obs_path)).to_pyarrow_table(columns=["link_id", "local_date"])
     cov_df = tbl.group_by(["link_id", "local_date"]).aggregate([("local_date", "count")]).to_pandas()
     cov_df = cov_df.rename(columns={"local_date_count": "rows"})
     piv = cov_df.pivot(index="link_id", columns="local_date", values="rows").fillna(0)
@@ -235,7 +328,12 @@ def load_crash_quarantine_summary(project_root: Path) -> dict[str, Any]:
 
 
 def list_airflow_runs(project_root: Path, limit: int = 20) -> list[dict[str, Any]]:
-    """Load recent Airflow run status files from data/_runs/."""
+    """Load recent Airflow run status files from data/_runs/ or demo_data/reports/airflow_runs.json."""
+    if get_data_mode(project_root) == "demo":
+        demo_runs = project_root / "demo_data" / "reports" / "airflow_runs.json"
+        if not demo_runs.exists():
+            return []
+        return list(json.loads(demo_runs.read_text(encoding="utf-8")))[:limit]
     runs_dir = project_root / "data" / "_runs"
     if not runs_dir.exists():
         return []
@@ -623,7 +721,12 @@ def summarize_coverage_onset(cov_piv: pd.DataFrame) -> str:
 
 
 def load_last_alert(project_root: Path) -> dict[str, Any]:
-    """Read the most recent alert from airflow/alerts/alerts.jsonl if available."""
+    """Read the most recent alert from airflow/alerts/alerts.jsonl or demo_data/reports/last_alert.json."""
+    if get_data_mode(project_root) == "demo":
+        demo_alert = project_root / "demo_data" / "reports" / "last_alert.json"
+        if not demo_alert.exists():
+            return {}
+        return dict(json.loads(demo_alert.read_text(encoding="utf-8")))
     alerts_path = project_root / "airflow" / "alerts" / "alerts.jsonl"
     if not alerts_path.exists():
         return {}

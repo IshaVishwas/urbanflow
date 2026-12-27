@@ -172,6 +172,13 @@ def render_sidebar_chrome(freshness_summary: str | None = None, is_stale: bool =
         pill_cls = "uf-pill uf-pill-warn" if is_stale else "uf-pill uf-pill-ok"
         label = freshness_summary or ("Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy")
         st.markdown(f'<span class="{pill_cls}">{label}</span>', unsafe_allow_html=True)
+        from urbanflow_dash.data import get_data_mode
+
+        if get_data_mode() == "demo":
+            st.caption(
+                "Demo snapshot of NYC Open Data, as of 11 Dec 2026 · the full pipeline "
+                "(Spark, Delta, Airflow) runs locally — see GitHub"
+            )
         st.caption("Data: NYC Open Data")
         st.markdown("[GitHub Repository](https://github.com/IshaVishwas/urbanflow)")
         st.caption("Built by Isha")

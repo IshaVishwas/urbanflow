@@ -1,0 +1,32 @@
+{
+  "checked_at_utc": "2026-12-23T18:30:22.296746+00:00",
+  "current_congestion_rows": 84,
+  "freshness_counts": {
+    "stale": 84
+  },
+  "condition_counts": {
+    "normal": 75,
+    "moderate": 7,
+    "severe": 2
+  },
+  "recent_crashes_matches": 60,
+  "source_freshness": [
+    {
+      "source": "traffic",
+      "max_event_time_utc": "2026-12-11T18:13:17+00:00",
+      "watermark": "2026-12-11T18:19:18.262Z",
+      "lag_hours": 288.28,
+      "status": "stale",
+      "new_rows_last_run": 0
+    },
+    {
+      "source": "crashes",
+      "max_event_time_utc": "2026-12-21T04:52:00+00:00",
+      "watermark": "2026-12-23T14:51:47.332Z",
+      "lag_hours": 61.64,
+      "status": "stale",
+      "new_rows_last_run": 0
+    }
+  ],
+  "freshness_alerts": []
+}

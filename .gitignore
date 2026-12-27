@@ -13,6 +13,7 @@ __pycache__/
 
 # Generated data lake artifacts
 data/
+spark-warehouse/
 logs/
 airflow/logs/
 airflow/alerts/

@@ -1,0 +1,7 @@
+{
+  "python.analysis.extraPaths": [
+    "dashboard",
+    "src"
+  ],
+  "python.defaultInterpreterPath": "${workspaceFolder}/venv/Scripts/python.exe"
+}
