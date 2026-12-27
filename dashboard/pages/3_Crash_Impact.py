@@ -7,6 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import pydeck as pdk
 import streamlit as st
+
 from urbanflow_dash.data import (
     build_crash_drilldown,
     delta_path,
@@ -102,6 +103,7 @@ def main() -> None:
     render_sidebar_chrome()
 
     st.title("Crash Impact Analysis")
+    st.caption("Published findings reflect the pinned Sep–Nov 2026 snapshot.")
     with st.spinner("Loading crash impact findings…"):
         rep = _load_impact_report()
     if not rep:

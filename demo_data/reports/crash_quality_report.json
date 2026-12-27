@@ -3,115 +3,122 @@
   "format": "delta",
   "cdc_mode": true,
   "analysis_start": "2026-09-01",
-  "run_id": "20261223T163526Z_22c53300",
-  "executed_at_utc": "2026-12-23T16:35:26.998010+00:00",
+  "run_id": "20261227T124120Z_93fb35dd",
+  "executed_at_utc": "2026-12-27T12:41:20.621875+00:00",
   "bronze_source_dir": "data/bronze/nyc_crashes",
-  "bronze_files_read": 1252,
+  "bronze_files_read": 1481,
   "out_of_analysis_window": {
-    "total": 40522,
+    "total": 48623,
     "by_year": {
-      "2013": 5,
-      "2015": 10,
-      "2016": 2176,
-      "2017": 460,
-      "2018": 1475,
-      "2019": 1470,
-      "2020": 820,
-      "2021": 4371,
-      "2022": 9325,
-      "2023": 1547,
-      "2024": 2641,
-      "2025": 9582,
-      "2026": 6640
+      "2013": 6,
+      "2015": 12,
+      "2016": 2611,
+      "2017": 552,
+      "2018": 1770,
+      "2019": 1764,
+      "2020": 984,
+      "2021": 5245,
+      "2022": 11190,
+      "2023": 1856,
+      "2024": 3169,
+      "2025": 11497,
+      "2026": 7967
     }
   },
   "counts": {
-    "input_rows": 32864,
-    "accepted_rows": 25662,
-    "quarantined_rows": 7202,
+    "input_rows": 34103,
+    "accepted_rows": 26276,
+    "quarantined_rows": 7827,
     "dst_ambiguous_accepted_rows": 25,
-    "injury_crashes_accepted": 12150,
-    "fatal_crashes_accepted": 54
+    "injury_crashes_accepted": 12424,
+    "fatal_crashes_accepted": 55
   },
   "reconciliation": {
     "input_equals_accepted_plus_quarantined": true,
     "difference": 0
   },
   "rejection_reason_counts": {
-    "duplicate_collision_id": 6388,
-    "missing_coordinates": 221,
-    "zero_coordinates": 3481
+    "duplicate_collision_id": 6992,
+    "missing_coordinates": 227,
+    "zero_coordinates": 4097
   },
   "per_month": {
     "2026-09": {
       "accepted": 6750,
-      "quarantined": 1139,
-      "total": 7889
+      "quarantined": 1317,
+      "total": 8067
     },
     "2026-10": {
-      "accepted": 7601,
-      "quarantined": 1418,
-      "total": 9019
+      "accepted": 7602,
+      "quarantined": 1593,
+      "total": 9195
     },
     "2026-11": {
-      "accepted": 6896,
-      "quarantined": 3482,
-      "total": 10378
+      "accepted": 6901,
+      "quarantined": 3630,
+      "total": 10531
     },
     "2026-12": {
-      "accepted": 4415,
-      "quarantined": 1163,
-      "total": 5578
+      "accepted": 5023,
+      "quarantined": 1287,
+      "total": 6310
     }
   },
   "per_borough": {
     "Bronx": {
-      "accepted": 3974,
-      "quarantined": 1216,
-      "total": 5190
+      "accepted": 4052,
+      "quarantined": 1322,
+      "total": 5374
     },
     "Brooklyn": {
-      "accepted": 8214,
-      "quarantined": 2201,
-      "total": 10415
+      "accepted": 8439,
+      "quarantined": 2378,
+      "total": 10817
     },
     "Manhattan": {
-      "accepted": 4712,
-      "quarantined": 1522,
-      "total": 6234
+      "accepted": 4810,
+      "quarantined": 1693,
+      "total": 6503
     },
     "Queens": {
-      "accepted": 6993,
-      "quarantined": 1899,
-      "total": 8892
+      "accepted": 7165,
+      "quarantined": 2042,
+      "total": 9207
     },
     "Staten Island": {
-      "accepted": 944,
-      "quarantined": 240,
-      "total": 1184
+      "accepted": 964,
+      "quarantined": 256,
+      "total": 1220
     },
     "Unknown": {
-      "accepted": 825,
-      "quarantined": 124,
-      "total": 949
+      "accepted": 846,
+      "quarantined": 136,
+      "total": 982
     }
   },
   "delta_versions": {
-    "crashes": 8,
-    "crashes_quarantine": 8
+    "crashes": 9,
+    "crashes_quarantine": 9
   },
   "cdc_summary": {
-    "inserted": 25660,
-    "updated": 2,
-    "identical_duplicates": 6388,
-    "history_rows": 2,
+    "inserted": 26267,
+    "updated": 9,
+    "identical_duplicates": 6992,
+    "history_rows": 9,
     "changed_fields": {
-      "crash_datetime_local": 1,
-      "number_of_persons_injured": 1
+      "crash_datetime_local": 2,
+      "latitude": 1,
+      "longitude": 1,
+      "cross_street_name": 1,
+      "number_of_persons_injured": 3
     },
     "changed_collision_ids": [
+      "03a9ee7e5a2db151f0cdac55228326e2",
+      "06795e7f82033f3f548123b1d3666900",
       "152e991c4c121ce90c1ae7f871fc765d",
-      "575392880bcc6adde15bedc38664f5c2"
+      "575392880bcc6adde15bedc38664f5c2",
+      "582edc82888be20f69bfd3f8ba21f083",
+      "a427405d0750e51190b9aec1f905f0cb"
     ]
   }
 }

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+
 from urbanflow_dash.data import (
     build_coverage_matrix,
     build_crash_drilldown,

@@ -7,6 +7,7 @@ from datetime import date, datetime, time
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+
 from urbanflow_dash.data import (
     delta_path,
     delta_table_exists,
@@ -14,9 +15,11 @@ from urbanflow_dash.data import (
     get_project_root,
     load_dim_links_pinned,
     load_json_report,
+    load_live_baselines,
     load_replay_slot_df,
     read_delta_table,
 )
+from urbanflow_dash.live_source import get_live_dashboard_state
 from urbanflow_dash.theme import (
     CARTO_DARK_MATTER_STYLE,
     CONDITION_ICONS,
@@ -36,7 +39,8 @@ def _load_map_base() -> tuple[pd.DataFrame, int | None, pd.DataFrame, pd.DataFra
     crash_path = delta_path(root, "gold", "live", "recent_crashes")
     crash_df = read_delta_table(crash_path) if delta_table_exists(crash_path) else pd.DataFrame()
     fresh_rep = load_json_report(delta_path(root, "gold", "live", "_reports", "current_congestion_report.json"))
-    return dim_df, dim_ver, curr_df, crash_df, fresh_rep
+    baselines_df = load_live_baselines(root)
+    return dim_df, dim_ver, curr_df, crash_df, fresh_rep, baselines_df
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -64,13 +68,25 @@ def summarize_map_conditions(obs_df: pd.DataFrame) -> dict[str, int]:
 def main() -> None:
     inject_global_css()
     with st.spinner("Loading NYC expressway map..."):
-        dim_df, dim_ver, curr_df, crash_df, fresh_rep = _load_map_base()
+        dim_df, dim_ver, snap_curr_df, snap_crash_df, fresh_rep, baselines_df = _load_map_base()
 
     sources = fresh_rep.get("source_freshness", [])
-    is_stale = any(s.get("status") != "fresh" for s in sources) if sources else True
     traffic_src = next((s for s in sources if s.get("source") == "traffic"), {})
     last_date = str(traffic_src.get("max_event_time_utc", "2026-12-11"))[:10]
-    render_sidebar_chrome("Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy", is_stale=is_stale)
+    live_state = get_live_dashboard_state(
+        str(get_project_root()),
+        dim_df,
+        baselines_df,
+        snap_curr_df,
+        snap_crash_df,
+        snapshot_last_date="11 Dec",
+    )
+    pill_text = str(live_state["pill_text"])
+    is_stale = bool(live_state["is_stale"])
+    using_live = bool(live_state["using_live"])
+    curr_df = live_state["curr_df"]
+    crash_df = live_state["crash_df"]
+    render_sidebar_chrome(pill_text, is_stale=is_stale)
 
     st.title("Live Expressway Map")
     st.markdown("Check current expressway speeds across NYC or replay any 5-minute window from autumn 2026.")
@@ -79,18 +95,22 @@ def main() -> None:
     with ctrl1:
         mode = st.radio("View", ["Latest available", "Replay a past day"], horizontal=True)
     with ctrl2:
-        if is_stale and mode == "Latest available":
-            st.markdown(
-                '<span class="uf-pill uf-pill-warn">Traffic feed paused since 11 Dec — showing latest available readings</span>',
-                unsafe_allow_html=True,
-            )
+        if mode == "Latest available":
+            pill_cls = "uf-pill uf-pill-ok" if not is_stale else "uf-pill uf-pill-warn"
+            suffix = " — showing live Socrata readings" if using_live else " — showing latest snapshot readings"
+            st.markdown(f'<span class="uf-pill {pill_cls}">{pill_text}{suffix}</span>', unsafe_allow_html=True)
 
     if mode == "Latest available":
         obs_df = curr_df.copy()
         if not obs_df.empty:
             obs_df["age_str"] = obs_df["age_minutes"].round(0).astype(int).astype(str) + " min ago"
-        moment_label = f"Latest ({last_date})"
-        show_crashes = st.checkbox("Show recent crashes (48h)", value=True)
+        moment_label = "Latest (live)" if using_live else f"Latest ({last_date})"
+        crash_label = "Show recent crashes (48h)"
+        if not crash_df.empty and "crash_datetime_local" in crash_df.columns:
+            max_c = pd.to_datetime(crash_df["crash_datetime_local"]).max()
+            if pd.notna(max_c):
+                crash_label = f"Show recent crashes (48h up to {max_c.strftime('%d %b')})"
+        show_crashes = st.checkbox(crash_label, value=True)
     else:
         r1, r2 = st.columns(2)
         sel_date = r1.date_input("Date", value=date(2026, 11, 13), min_value=date(2026, 9, 1), max_value=date(2026, 11, 30))
@@ -182,6 +202,13 @@ def main() -> None:
         height=520,
     )
     st.pydeck_chart(deck, use_container_width=True)
+    if mode == "Latest available":
+        src_tag = "live" if using_live else "snapshot"
+        t_max = pd.to_datetime(obs_df["data_as_of_local"]).max() if not obs_df.empty and "data_as_of_local" in obs_df.columns else None
+        t_lbl = t_max.strftime("%d %b, %H:%M ET") if pd.notna(t_max) else last_date
+        c_max = pd.to_datetime(crash_df["crash_datetime_local"]).max() if not crash_df.empty and "crash_datetime_local" in crash_df.columns else None
+        c_lbl = c_max.strftime("%d %b") if pd.notna(c_max) else last_date
+        st.caption(f"Traffic: {t_lbl} ({src_tag}) · Crashes: 48 h up to {c_lbl} ({src_tag})")
     st.caption(
         "Legend: 🟢 Normal (<20% slower) · 🟡 Moderate (20–40%) · 🟠 Heavy (40–60%) · 🔴 Severe (>60%) · Red dots: recent crashes."
     )

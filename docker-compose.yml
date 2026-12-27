@@ -20,8 +20,10 @@ services:
       - "8501:8501"
     volumes:
       - ./dashboard:/app/dashboard:ro
+      - ./src:/app/src:ro
       - ./dashboard/.streamlit:/app/.streamlit:ro
       - ./tests/dashboard:/app/tests/dashboard:ro
+      - ./tests/fixtures:/app/tests/fixtures:ro
       - ./data:/app/data:ro
       - ./demo_data:/app/demo_data:ro
       - ./configs:/app/configs:ro

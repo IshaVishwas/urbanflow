@@ -8,8 +8,10 @@ from pathlib import Path
 import streamlit as st
 
 _DASH_DIR = str(Path(__file__).resolve().parent)
-if _DASH_DIR not in sys.path:
-    sys.path.insert(0, _DASH_DIR)
+_SRC_DIR = str(Path(__file__).resolve().parent.parent / "src")
+for _p in (_DASH_DIR, _SRC_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 st.set_page_config(page_title="UrbanFlow", page_icon=":material/traffic:", layout="wide")
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pydeck as pdk
 import streamlit as st
+
 from urbanflow_dash.data import (
     count_delta_rows,
     delta_path,
@@ -72,14 +73,11 @@ def main() -> None:
     with st.spinner("Loading UrbanFlow summary..."):
         data = _load_overview_data()
 
-    fresh_rep = data["fresh_rep"]
-    sources = fresh_rep.get("source_freshness", [])
-    is_stale = any(s.get("status") != "fresh" for s in sources) if sources else True
-    pill_text = "Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy"
-    render_sidebar_chrome(pill_text, is_stale=is_stale)
+    render_sidebar_chrome()
 
     st.title("UrbanFlow")
     st.markdown("Tracking NYC expressway traffic and measuring how crashes slow it down.")
+    st.caption("Historical analytics and pipeline metrics reflect the snapshot through 11 Dec 2026.")
 
     impact_rep = data["impact_rep"]
     p = impact_rep.get("primary", {})
@@ -97,7 +95,7 @@ def main() -> None:
         st.markdown(
             f"""
             <div class="uf-card">
-                <span class="uf-pill {'uf-pill-warn' if is_stale else 'uf-pill-ok'}">{pill_text}</span>
+                <span class="uf-pill uf-pill-ok">Published Sep–Nov 2026</span>
                 <div class="uf-hero-stat">Crashes make a sustained slowdown {rr:.1f}x more likely</div>
                 <p style="color:#cbd5e1; margin-bottom:6px;">
                     <strong>{c_rate:.2f}%</strong> of crash windows vs

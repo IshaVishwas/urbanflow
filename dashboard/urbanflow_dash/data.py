@@ -526,6 +526,16 @@ def load_sep_nov_traffic_count(project_root: Path) -> int:
     return int(len(df))
 
 
+def load_live_baselines(project_root: Path) -> pd.DataFrame:
+    """Load causal live baselines (link_dow_hour, link_hour, link_overall) for live scoring."""
+    lb_pq = project_root / "demo_data" / "tables" / "live_baselines.parquet"
+    if lb_pq.exists():
+        return pq.read_table(str(lb_pq)).to_pandas()
+    return pd.DataFrame(
+        columns=["link_id", "baseline_tier", "day_of_week", "hour_of_day", "baseline_speed_mph", "baseline_iqr_mph"]
+    )
+
+
 def get_dashboard_version_marker(project_root: Path) -> str:
     """Return a short live-code version marker (build tag or latest dashboard file mtime ET)."""
     from zoneinfo import ZoneInfo

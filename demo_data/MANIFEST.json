@@ -1,7 +1,7 @@
 {
-  "exported_at_utc": "2026-12-27T12:11:38.278052+00:00",
-  "total_bytes": 18602160,
-  "total_mb": 17.74,
+  "exported_at_utc": "2026-12-27T14:44:33.230673+00:00",
+  "total_bytes": 18676725,
+  "total_mb": 17.81,
   "max_file_mb": 10.19,
   "files": [
     {
@@ -39,10 +39,10 @@
     {
       "path": "tables/crashes_quarantine.parquet",
       "source_table": "silver/crashes_quarantine",
-      "pinned_version": 8,
-      "row_count": 7202,
-      "size_bytes": 84830,
-      "sha256": "25acdadc9128d2cf978402abfeac72219c81bde0f11d50f1d35dbe307cbaa15c"
+      "pinned_version": 9,
+      "row_count": 7827,
+      "size_bytes": 85337,
+      "sha256": "6c095dddbd27296d53b7351b05506de4d197ee52cce5cd165b4380f05b487178"
     },
     {
       "path": "tables/dim_links.parquet",
@@ -71,26 +71,34 @@
     {
       "path": "tables/current_congestion.parquet",
       "source_table": "gold/live/current_congestion",
-      "pinned_version": 16,
+      "pinned_version": 22,
       "row_count": 84,
-      "size_bytes": 9016,
-      "sha256": "cd6638152b8962625752fe6868f614e059ca20595fa738c1654b908f0a63f30b"
+      "size_bytes": 9014,
+      "sha256": "6355531b7c8503824944516b8eb70594f7f7d50dfebd62a930b86d848276844f"
     },
     {
       "path": "tables/recent_crashes.parquet",
       "source_table": "gold/live/recent_crashes",
-      "pinned_version": 15,
-      "row_count": 60,
-      "size_bytes": 10241,
-      "sha256": "8b685e87ae1ab4eb304f79cb5574fbe333e145dda3fa81af8a82631b78874fa0"
+      "pinned_version": 21,
+      "row_count": 91,
+      "size_bytes": 11404,
+      "sha256": "cd4fe0cd704f5c3c57e074802e84034f5a39e30e6ff06789155b52a92fa1a487"
     },
     {
       "path": "tables/source_freshness.parquet",
       "source_table": "gold/live/source_freshness",
-      "pinned_version": 15,
-      "row_count": 32,
-      "size_bytes": 3174,
-      "sha256": "e7d83ba80bb3fbc33b113594e26f8293e9c91c37cd1b137748aa1e0c1d0dad7c"
+      "pinned_version": 21,
+      "row_count": 44,
+      "size_bytes": 3331,
+      "sha256": "2b07aee0619ab81dc426653346f517c8f3ae69692b19568ff562906777767fd8"
+    },
+    {
+      "path": "tables/live_baselines.parquet",
+      "source_table": "gold/live/observation_scores_causal",
+      "pinned_version": 1,
+      "row_count": 16072,
+      "size_bytes": 69695,
+      "sha256": "5a096e5fb541acca215f1f0683176d733753cfe2a2de019374fd4f5b915d46ee"
     },
     {
       "path": "reports/incident_impact_report.json",
@@ -106,23 +114,23 @@
       "pinned_version": null,
       "row_count": null,
       "size_bytes": 753,
-      "sha256": "8d5dedf10e7b482240a02d462d04abcca08881ed521c36632e6b3c6e099b37a6"
+      "sha256": "e7c0e0e4126b9cb988dd8bfc5f6f893622b2d76bb9383a133a849f8e6ecfc1a3"
     },
     {
       "path": "reports/crash_quality_report.json",
       "source_table": "silver/_reports/crash_quality_report.json",
       "pinned_version": null,
       "row_count": null,
-      "size_bytes": 2462,
-      "sha256": "f60c5071f8b720e16e3e130418812c45de343a7b58ea87f84c0f1ae90eea98c0"
+      "size_bytes": 2705,
+      "sha256": "6ff890bf0a929ead113e270be9791ba86e61584a499d70945eb1dcb73246e7ad"
     },
     {
       "path": "reports/airflow_runs.json",
       "source_table": "_runs",
       "pinned_version": null,
       "row_count": 25,
-      "size_bytes": 33762,
-      "sha256": "836aef1fc294a9d0f5072c721164a513466dc856e040b2fff056fbebb86210ae"
+      "size_bytes": 36564,
+      "sha256": "dbf07ecaa3c151471d7a4e956a288a077a0443415a2e17529493a22aa1c96ea4"
     },
     {
       "path": "reports/last_alert.json",

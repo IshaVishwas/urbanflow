@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 from deltalake import DeltaTable
@@ -182,6 +183,56 @@ def export_snapshot(root: Path, out_dir: Path) -> dict[str, Any]:
                 "sha256": _sha256(out_file),
             }
         )
+
+    # Export causal live baselines (link_dow_hour, link_hour, link_overall) from observation_scores_causal
+    causal_dt = DeltaTable(str(delta_root / "gold" / "live" / "observation_scores_causal"))
+    causal_pdf = causal_dt.to_pyarrow_table(
+        columns=[
+            "link_id",
+            "local_date",
+            "day_of_week",
+            "hour_of_day",
+            "baseline_tier",
+            "baseline_speed_mph",
+            "baseline_iqr_mph",
+        ]
+    ).to_pandas()
+    causal_pdf = causal_pdf[causal_pdf["baseline_tier"] != "insufficient_history"].sort_values("local_date")
+    b_frames = []
+    for tier in ("link_dow_hour", "link_hour", "link_overall"):
+        sub = causal_pdf[causal_pdf["baseline_tier"] == tier]
+        if sub.empty:
+            continue
+        if tier == "link_dow_hour":
+            gcols = ["link_id", "day_of_week", "hour_of_day"]
+        elif tier == "link_hour":
+            gcols = ["link_id", "hour_of_day"]
+        else:
+            gcols = ["link_id"]
+        latest_b = sub.drop_duplicates(subset=gcols, keep="last").copy()
+        if tier != "link_dow_hour":
+            latest_b["day_of_week"] = -1
+        if tier == "link_overall":
+            latest_b["hour_of_day"] = -1
+        b_frames.append(
+            latest_b[["link_id", "baseline_tier", "day_of_week", "hour_of_day", "baseline_speed_mph", "baseline_iqr_mph"]]
+        )
+    import pandas as pd
+
+    live_baselines_df = pd.concat(b_frames, ignore_index=True) if b_frames else pd.DataFrame()
+    lb_tbl = pa.Table.from_pandas(live_baselines_df, preserve_index=False)
+    lb_out = tables_dir / "live_baselines.parquet"
+    pq.write_table(lb_tbl, lb_out, compression="zstd", compression_level=9, use_dictionary=True)
+    manifest_files.append(
+        {
+            "path": "tables/live_baselines.parquet",
+            "source_table": "gold/live/observation_scores_causal",
+            "pinned_version": int(causal_dt.version()),
+            "row_count": int(lb_tbl.num_rows),
+            "size_bytes": int(lb_out.stat().st_size),
+            "sha256": _sha256(lb_out),
+        }
+    )
 
     report_sources = [
         ("incident_impact_report.json", delta_root / "gold" / "_reports" / "incident_impact_report.json"),

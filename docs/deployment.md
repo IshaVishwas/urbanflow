@@ -24,12 +24,24 @@ docker compose run --rm -v ./demo_data:/app/demo_data -v ./scripts:/app/scripts:
 
 Per the [Streamlit Community Cloud documentation](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app):
 - **Theme & viewer config:** Stored at the repo root [`.streamlit/config.toml`](../.streamlit/config.toml) (`toolbarMode = "viewer"`, dark theme).
-- **Dependencies:** Minimal dashboard-only [`dashboard/requirements.txt`](../dashboard/requirements.txt) next to the entrypoint (`streamlit`, `pyarrow`, `pandas`, `plotly`, `pydeck`, `pyyaml` — no PySpark, Airflow, or `deltalake`).
+- **Dependencies:** Minimal dashboard-only [`dashboard/requirements.txt`](../dashboard/requirements.txt) next to the entrypoint (`streamlit`, `pyarrow`, `pandas`, `plotly`, `pydeck`, `pyyaml`, `requests` — no PySpark, Airflow, or `deltalake`).
 - **Deployment settings in Streamlit Community Cloud:**
   - **Repository:** `IshaVishwas/urbanflow`
   - **Branch:** `main`
   - **Main file path:** `dashboard/app.py`
   - **Python version (Advanced settings):** `3.12`
+  - **Optional Socrata App Token (Settings → Secrets):**
+    ```toml
+    SOCRATA_APP_TOKEN = "your_app_token_here"
+    ```
+
+## Live Feed Fallback & Rate Limits
+
+When a visitor opens the dashboard, [`dashboard/urbanflow_dash/live_source.py`](../dashboard/urbanflow_dash/live_source.py) queries NYC Open Data (`i4gi-tjb9` and `h9gi-nx95`) with a 10-minute cache (`ttl=600`) and 8-second timeouts:
+- **Live (`< 1 h` old):** Shows `"Live · updated HH:MM ET"` and scores live readings against `demo_data/tables/live_baselines.parquet` using Silver validation rules (`validate_single_record`) and causal congestion thresholds (20/40/60%).
+- **Delayed (`1–6 h` old):** Shows `"Delayed · updated HH:MM ET"` with the fetched readings.
+- **Paused / Error (`> 6 h` old or API timeout):** Falls back silently to the `demo_data/` snapshot (`"Traffic feed paused since 11 Dec"`).
+- **API rate limits:** Anonymous Socrata requests share a lower IP pool limit; adding `SOCRATA_APP_TOKEN` in Streamlit Cloud Secrets raises the limit. All historical pages (Overview, Road Explorer, Crash Impact, Pipeline Health) remain pinned to the snapshot so published findings never shift.
 
 ## Running Locally in Demo Mode (Cloud Simulation)
 

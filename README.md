@@ -8,7 +8,7 @@
 
 End-to-end NYC expressway traffic lakehouse and quasi-experimental crash-impact analytics built with **PySpark 4.3, Delta Lake 4.5, Apache Airflow 3, and Streamlit**.
 
-**Live demo:** [https://urbanflow-isha.streamlit.app](https://urbanflow-isha.streamlit.app) — The hosted app is a read-only snapshot (`demo_data/`, exported at pinned Delta versions and parity-tested against the full data) while the full pipeline runs locally in Docker.
+**Live demo:** [https://urbanflow-isha.streamlit.app](https://urbanflow-isha.streamlit.app) — The hosted app automatically fetches live NYC Open Data when the feed is active (falling back to the parity-tested `demo_data/` snapshot when paused), while the full pipeline runs locally in Docker.
 
 ![UrbanFlow Dashboard Overview](docs/images/dashboard_overview.png)
 

@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+
 from urbanflow_dash.data import (
     build_coverage_matrix,
     count_delta_rows,
@@ -140,10 +141,11 @@ def main() -> None:
     fresh_rep = dq["fresh_rep"]
     sources = fresh_rep.get("source_freshness", [])
     is_stale = any(s.get("status") != "fresh" for s in sources) if sources else True
-    render_sidebar_chrome("Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy", is_stale=is_stale)
+    render_sidebar_chrome()
 
     st.title("Pipeline Health & Data Quality")
     st.markdown("Automated quality checks verify every batch, set aside bad sensor readings, and track feed freshness.")
+    st.caption("Pipeline quality checks and coverage metrics reflect the snapshot through 11 Dec 2026.")
 
     runs = dq["runs"]
     pipe_runs = [r for r in runs if r["has_gates"]]

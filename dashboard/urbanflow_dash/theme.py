@@ -158,7 +158,7 @@ def inject_global_css() -> None:
     )
 
 
-def render_sidebar_chrome(freshness_summary: str | None = None, is_stale: bool = True) -> None:
+def render_sidebar_chrome(freshness_summary: str | None = None, is_stale: bool | None = None) -> None:
     """Render sidebar logo (large), tagline, and consistent footer."""
     assets_dir = Path(__file__).resolve().parent.parent / "assets"
     logo_path = assets_dir / "logo.svg"
@@ -166,11 +166,27 @@ def render_sidebar_chrome(freshness_summary: str | None = None, is_stale: bool =
     if logo_path.exists() and icon_path.exists():
         st.logo(str(logo_path), size="large", icon_image=str(icon_path))
 
+    if freshness_summary is None or is_stale is None:
+        from urbanflow_dash.data import get_data_mode, get_project_root, load_dim_links_pinned
+        from urbanflow_dash.live_source import get_live_sidebar_pill
+
+        root = get_project_root()
+        try:
+            dim_df, _ = load_dim_links_pinned(root)
+            link_ids = tuple(dim_df["link_id"].astype(str).tolist())
+        except Exception:
+            link_ids = ()
+        auto_label, auto_stale = get_live_sidebar_pill(str(root), link_ids)
+        label = freshness_summary or auto_label
+        stale_flag = auto_stale if is_stale is None else is_stale
+    else:
+        label = freshness_summary
+        stale_flag = is_stale
+
     with st.sidebar:
         st.caption("NYC traffic & crash impact")
         st.markdown('<hr style="margin:0.35rem 0 0.55rem 0;border:0;border-top:1px solid #334155;">', unsafe_allow_html=True)
-        pill_cls = "uf-pill uf-pill-warn" if is_stale else "uf-pill uf-pill-ok"
-        label = freshness_summary or ("Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy")
+        pill_cls = "uf-pill uf-pill-warn" if stale_flag else "uf-pill uf-pill-ok"
         st.markdown(f'<span class="{pill_cls}">{label}</span>', unsafe_allow_html=True)
         from urbanflow_dash.data import get_data_mode
 
