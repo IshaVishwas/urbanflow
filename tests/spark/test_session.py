@@ -21,6 +21,7 @@ def test_spark_session_timezone_is_utc(spark) -> None:
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_silver_traffic_speeds_timestamp_types(spark) -> None:
     df = spark.read.option("recursiveFileLookup", "true").parquet(
         str(SILVER_TRAFFIC_SPEEDS_PATH)
@@ -32,6 +33,7 @@ def test_silver_traffic_speeds_timestamp_types(spark) -> None:
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_silver_min_data_as_of_local_matches_pyarrow(spark) -> None:
     df = spark.read.option("recursiveFileLookup", "true").parquet(
         str(SILVER_TRAFFIC_SPEEDS_PATH)
@@ -46,6 +48,7 @@ def test_silver_min_data_as_of_local_matches_pyarrow(spark) -> None:
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_silver_row_count(spark) -> None:
     df = spark.read.option("recursiveFileLookup", "true").parquet(
         str(SILVER_TRAFFIC_SPEEDS_PATH)
