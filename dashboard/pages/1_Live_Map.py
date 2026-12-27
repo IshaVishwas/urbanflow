@@ -11,17 +11,24 @@ import streamlit as st
 from urbanflow_dash.data import (
     delta_path,
     delta_table_exists,
+    friendly_road_name,
     get_project_root,
     load_dim_links_pinned,
     load_json_report,
+    load_replay_slot_df,
     read_delta_table,
 )
-from urbanflow_dash.theme import CARTO_POSITRON_STYLE, CONDITION_HEX, condition_color_rgb
+from urbanflow_dash.theme import (
+    CARTO_DARK_MATTER_STYLE,
+    CONDITION_ICONS,
+    CONDITION_LABELS,
+    condition_color_rgb,
+    inject_global_css,
+    render_sidebar_chrome,
+)
 
-st.set_page_config(page_title="Live Map — UrbanFlow", page_icon="🗺️", layout="wide")
 
-
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def _load_map_base() -> tuple[pd.DataFrame, int | None, pd.DataFrame, pd.DataFrame, dict]:
     root = get_project_root()
     dim_df, dim_ver = load_dim_links_pinned(root)
@@ -33,119 +40,155 @@ def _load_map_base() -> tuple[pd.DataFrame, int | None, pd.DataFrame, pd.DataFra
     return dim_df, dim_ver, curr_df, crash_df, fresh_rep
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner=False)
 def _load_replay_slot(slot_dt: datetime) -> pd.DataFrame:
-    root = get_project_root()
-    obs_path = delta_path(root, "gold", "observation_congestion")
-    if not delta_table_exists(obs_path):
-        return pd.DataFrame()
-    return read_delta_table(
-        obs_path,
-        columns=["link_id", "data_as_of_local", "speed_mph", "baseline_speed_mph", "speed_reduction_pct", "traffic_condition"],
-        filters=[("year", "=", str(slot_dt.year)), ("data_as_of_local", "=", slot_dt)],
-    )
+    return load_replay_slot_df(get_project_root(), slot_dt)
 
 
 def _extract_path(points: object) -> list[list[float]]:
     if points is None:
         return []
-    out: list[list[float]] = []
-    for pt in list(points):
-        if isinstance(pt, dict) and "lon" in pt and "lat" in pt:
-            out.append([float(pt["lon"]), float(pt["lat"])])
-    return out
+    return [
+        [float(pt["lon"]), float(pt["lat"])]
+        for pt in list(points)
+        if isinstance(pt, dict) and "lon" in pt and "lat" in pt
+    ]
+
+
+def summarize_map_conditions(obs_df: pd.DataFrame) -> dict[str, int]:
+    if obs_df.empty or "traffic_condition" not in obs_df.columns:
+        return {"normal": 0, "moderate": 0, "heavy": 0, "severe": 0}
+    vc = obs_df["traffic_condition"].str.lower().value_counts().to_dict()
+    return {c: int(vc.get(c, 0)) for c in ("normal", "moderate", "heavy", "severe")}
 
 
 def main() -> None:
-    st.title("Live Expressway Map & Historical Replay")
-    try:
+    inject_global_css()
+    with st.spinner("Loading NYC expressway map..."):
         dim_df, dim_ver, curr_df, crash_df, fresh_rep = _load_map_base()
-    except Exception as exc:
-        st.error(f"Failed to load map data: {exc}")
-        return
 
-    mode = st.radio("Map mode", ["Live (current_congestion)", "Historical replay (Sep–Nov 2026)"], horizontal=True)
+    sources = fresh_rep.get("source_freshness", [])
+    is_stale = any(s.get("status") != "fresh" for s in sources) if sources else True
+    traffic_src = next((s for s in sources if s.get("source") == "traffic"), {})
+    last_date = str(traffic_src.get("max_event_time_utc", "2026-12-11"))[:10]
+    render_sidebar_chrome("Traffic feed paused since 11 Dec" if is_stale else "Live feeds healthy", is_stale=is_stale)
 
-    if mode == "Live (current_congestion)":
-        stale_sources = [s for s in fresh_rep.get("source_freshness", []) if s.get("status") != "fresh"]
-        if stale_sources:
-            st.warning(
-                "Live feed is currently **STALE** (NYC DOT `i4gi-tjb9` last updated `2026-12-11`). "
-                "Showing the latest available observation per link."
+    st.title("Live Expressway Map")
+    st.markdown("Check current expressway speeds across NYC or replay any 5-minute window from autumn 2026.")
+
+    ctrl1, ctrl2 = st.columns([1.2, 2.0])
+    with ctrl1:
+        mode = st.radio("View", ["Latest available", "Replay a past day"], horizontal=True)
+    with ctrl2:
+        if is_stale and mode == "Latest available":
+            st.markdown(
+                '<span class="uf-pill uf-pill-warn">Traffic feed paused since 11 Dec — showing latest available readings</span>',
+                unsafe_allow_html=True,
             )
+
+    if mode == "Latest available":
         obs_df = curr_df.copy()
         if not obs_df.empty:
-            obs_df["age_str"] = obs_df["age_minutes"].round(0).astype(str) + " min"
+            obs_df["age_str"] = obs_df["age_minutes"].round(0).astype(int).astype(str) + " min ago"
+        moment_label = f"Latest ({last_date})"
         show_crashes = st.checkbox("Show recent crashes (48h)", value=True)
     else:
-        c1, c2 = st.columns(2)
-        sel_date = c1.date_input("Date (America/New_York)", value=date(2026, 11, 13), min_value=date(2026, 9, 1), max_value=date(2026, 11, 30))
-        slots = [time(h, m) for h in range(24) for m in range(0, 60, 5)]
-        sel_time = c2.selectbox("5-minute slot", slots, index=17 * 12)
-        slot_dt = datetime.combine(sel_date, sel_time)
-        obs_df = _load_replay_slot(slot_dt)
-        if not obs_df.empty:
-            obs_df["age_str"] = "replay @ " + slot_dt.strftime("%Y-%m-%d %H:%M")
+        r1, r2 = st.columns(2)
+        sel_date = r1.date_input("Date", value=date(2026, 11, 13), min_value=date(2026, 9, 1), max_value=date(2026, 11, 30))
+        step_mode = r2.radio("Time selector", ["Exact 5-min slot", "Day slider (15-min steps)"], horizontal=True)
+        if step_mode == "Day slider (15-min steps)":
+            q_slots = [time(h, m) for h in range(24) for m in (0, 15, 30, 45)]
+            sel_time = st.select_slider("Scrub through the day", options=q_slots, value=time(8, 0), format_func=lambda t: t.strftime("%H:%M"))
         else:
-            st.info(f"No observations found at `{slot_dt}` (try another 5-minute slot or avoid the 2026-10-12 outage).")
+            slots = [time(h, m) for h in range(24) for m in range(0, 60, 5)]
+            sel_time = st.selectbox("5-minute slot", slots, index=8 * 12, format_func=lambda t: t.strftime("%H:%M"))
+
+        slot_dt = datetime.combine(sel_date, sel_time)
+        with st.spinner("Loading this time slot…"):
+            obs_df = _load_replay_slot(slot_dt)
+        moment_label = slot_dt.strftime("%d %b, %H:%M ET")
+        if not obs_df.empty:
+            obs_df["age_str"] = obs_df["data_as_of_local"].dt.strftime("%d %b %H:%M ET")
+        else:
+            st.info("No readings at this time slot; try another time (12 Oct 2026 had a full-day sensor outage).")
         show_crashes = False
 
-    merged = dim_df[["link_id", "link_name", "borough", "points"]].merge(
-        obs_df, on="link_id", how="left", suffixes=("", "_obs")
+    counts = summarize_map_conditions(obs_df)
+    total_links = len(dim_df)
+    reporting = sum(counts.values())
+    prefix_txt = f"{reporting} of {total_links} segments reporting: " if reporting < total_links else ""
+    st.markdown(
+        f"**{moment_label}** — {prefix_txt}"
+        f"{CONDITION_ICONS['normal']} {counts['normal']} normal · "
+        f"{CONDITION_ICONS['moderate']} {counts['moderate']} moderate · "
+        f"{CONDITION_ICONS['heavy']} {counts['heavy']} heavy · "
+        f"{CONDITION_ICONS['severe']} {counts['severe']} severe"
     )
+
+    merged = dim_df[["link_id", "link_name", "borough", "points"]].merge(obs_df, on="link_id", how="left", suffixes=("", "_obs"))
+    merged["friendly_name"] = [friendly_road_name(ln, b) for ln, b in zip(merged["link_name"], merged["borough"])]
     merged["traffic_condition"] = merged.get("traffic_condition", pd.Series(dtype=str)).fillna("unknown")
     merged["path"] = merged["points"].apply(_extract_path)
     merged = merged[merged["path"].map(len) >= 2].copy()
     merged["color"] = merged["traffic_condition"].apply(condition_color_rgb)
-    merged["speed_str"] = merged.get("speed_mph", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f} mph" if pd.notna(v) else "N/A")
-    merged["base_str"] = merged.get("baseline_speed_mph", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f} mph" if pd.notna(v) else "N/A")
-    merged["red_str"] = merged.get("speed_reduction_pct", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f}%" if pd.notna(v) else "N/A")
+    merged["cond_text"] = merged["traffic_condition"].map(lambda c: f"{CONDITION_ICONS.get(c, '')} {CONDITION_LABELS.get(c, c)}")
+    merged["speed_str"] = merged.get("speed_mph", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f} mph" if pd.notna(v) else "—")
+    merged["base_str"] = merged.get("baseline_speed_mph", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f} mph" if pd.notna(v) else "—")
+    merged["red_str"] = merged.get("speed_reduction_pct", pd.Series(dtype=float)).apply(lambda v: f"{v:.1f}% slower" if pd.notna(v) else "—")
     if "age_str" not in merged.columns:
-        merged["age_str"] = "N/A"
-    merged["age_str"] = merged["age_str"].fillna("N/A")
+        merged["age_str"] = "—"
+    merged["age_str"] = merged["age_str"].fillna("—")
 
     layers = [
         pdk.Layer(
             "PathLayer",
-            data=merged[["link_name", "borough", "traffic_condition", "speed_str", "base_str", "red_str", "age_str", "path", "color"]],
+            data=merged[["friendly_name", "cond_text", "speed_str", "base_str", "red_str", "age_str", "path", "color"]],
             get_path="path",
             get_color="color",
-            width_scale=20,
-            width_min_pixels=3,
+            width_scale=28,
+            width_min_pixels=4,
             pickable=True,
         )
     ]
 
     if show_crashes and not crash_df.empty:
         crashes_plot = crash_df.dropna(subset=["latitude", "longitude"]).copy()
-        crashes_plot["tooltip_title"] = "Crash " + crashes_plot["collision_id"].astype(str)
         layers.append(
             pdk.Layer(
                 "ScatterplotLayer",
                 data=crashes_plot,
                 get_position=["longitude", "latitude"],
-                get_fill_color=[220, 38, 38, 220],
-                get_radius=120,
+                get_fill_color=[239, 68, 68, 230],
+                get_radius=140,
                 pickable=True,
             )
         )
 
     deck = pdk.Deck(
         layers=layers,
-        initial_view_state=pdk.ViewState(latitude=40.73, longitude=-73.94, zoom=10.3, pitch=0),
-        map_style=CARTO_POSITRON_STYLE,
+        initial_view_state=pdk.ViewState(latitude=40.70, longitude=-73.90, zoom=10.6, pitch=0),
+        map_style=CARTO_DARK_MATTER_STYLE,
         tooltip={
-            "html": "<b>{link_name}</b><br/>Condition: {traffic_condition}<br/>Speed: {speed_str} (Base: {base_str})<br/>Reduction: {red_str}<br/>Age/Slot: {age_str}",
-            "style": {"backgroundColor": "#1e293b", "color": "white"},
+            "html": (
+                "<div style='padding:6px 8px;border-radius:8px;'>"
+                "<b>{friendly_name}</b><br/>"
+                "Level: {cond_text}<br/>"
+                "Speed: {speed_str} (normal: {base_str})<br/>"
+                "Delay: {red_str}<br/>"
+                "Reading: {age_str}"
+                "</div>"
+            ),
+            "style": {"backgroundColor": "#1e293b", "color": "#f8fafc", "border": "1px solid #38bdf8", "borderRadius": "8px"},
         },
+        height=520,
     )
     st.pydeck_chart(deck, use_container_width=True)
     st.caption(
-        f"Road segments rendered from pinned `gold/dim_links` v{dim_ver} (`configs/incidents.yaml`); "
-        "later `dim_links` versions exhibit post-November polyline geometry drift. "
-        f"Colors: normal ({CONDITION_HEX['normal']}), moderate ({CONDITION_HEX['moderate']}), "
-        f"heavy ({CONDITION_HEX['heavy']}), severe ({CONDITION_HEX['severe']})."
+        "Legend: 🟢 Normal (<20% slower) · 🟡 Moderate (20–40%) · 🟠 Heavy (40–60%) · 🔴 Severe (>60%) · Red dots: recent crashes."
     )
+
+    with st.expander("Technical details", expanded=False):
+        st.caption(f"Road geometry pinned to `dim_links` v{dim_ver} to avoid post-November polyline drift. Replay queries partition-filtered `observation_congestion` (±5 min).")
 
 
 if __name__ == "__main__":

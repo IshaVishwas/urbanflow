@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 54" width="240" height="54">
+  <rect x="4" y="6" width="42" height="42" rx="11" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2"/>
+  <path d="M13 36 C18 22, 25 31, 35 15" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="35" cy="15" r="3.5" fill="#22c55e"/>
+  <text x="56" y="35" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="25" font-weight="800" fill="#f8fafc">Urban<tspan fill="#38bdf8">Flow</tspan></text>
+</svg>
