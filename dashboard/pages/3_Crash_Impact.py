@@ -7,7 +7,6 @@ import plotly.express as px
 import plotly.graph_objects as go
 import pydeck as pdk
 import streamlit as st
-
 from urbanflow_dash.data import (
     build_crash_drilldown,
     delta_path,
@@ -21,7 +20,6 @@ from urbanflow_dash.data import (
     read_delta_table,
 )
 from urbanflow_dash.theme import (
-    ACCENT_HEX,
     CARTO_DARK_MATTER_STYLE,
     CRASH_COLOR_HEX,
     PLACEBO_COLOR_HEX,

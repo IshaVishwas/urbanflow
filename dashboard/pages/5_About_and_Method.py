@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import streamlit as st
-
 from urbanflow_dash.data import get_dashboard_version_marker, get_data_mode, get_project_root
 from urbanflow_dash.theme import inject_global_css, render_sidebar_chrome
 

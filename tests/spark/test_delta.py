@@ -25,9 +25,12 @@ def _copy_pilot_bronze(src_bronze: Path, dst_bronze: Path, source_name: str, lin
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_delta_mode_matches_parquet_mode_silver_and_gold(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     # Parquet mode
     pq_data = tmp_path / "pq_data"
@@ -94,9 +97,12 @@ def test_delta_mode_matches_parquet_mode_silver_and_gold(spark, tmp_path: Path) 
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_delta_history_and_time_travel(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     dl_data = tmp_path / "dl_data"
     _copy_pilot_bronze(src_bronze, dl_data / "bronze", base_cfg.source.name, base_cfg.pilot.link_ids)

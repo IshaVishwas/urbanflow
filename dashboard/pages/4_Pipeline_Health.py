@@ -9,7 +9,6 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-
 from urbanflow_dash.data import (
     build_coverage_matrix,
     count_delta_rows,

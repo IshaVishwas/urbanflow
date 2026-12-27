@@ -33,4 +33,25 @@ pythonpath = ["src"]
 addopts = "-v"
 markers = [
     "spark: tests that need PySpark/Java",
+    "local_data: tests that require local data/ directory (skipped in CI)",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [
+    "src/urbanflow/ingestion/socrata_client.py",
+    "src/urbanflow/ingestion/bronze_writer.py",
+    "src/urbanflow/ingestion/historical_loader.py",
+    "src/urbanflow/ingestion/profiler.py",
+    "src/urbanflow/quality",
+    "src/urbanflow/silver",
+    "src/urbanflow/gold",
+    "scripts/exploration",
+    "venv",
+    ".venv",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501", "E741"]

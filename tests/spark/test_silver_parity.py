@@ -88,9 +88,12 @@ def _copy_pilot_bronze(src_bronze: Path, dst_bronze: Path, source_name: str, lin
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_silver_parity_on_pilot_bronze_copy(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     pandas_data_dir = tmp_path / "pandas_data"
     _copy_pilot_bronze(src_bronze, pandas_data_dir / "bronze", base_cfg.source.name, base_cfg.pilot.link_ids)

@@ -7,7 +7,6 @@ from datetime import date, datetime, time
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from urbanflow_dash.data import (
     delta_path,
     delta_table_exists,

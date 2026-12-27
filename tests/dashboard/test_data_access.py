@@ -9,8 +9,6 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from deltalake import write_deltalake
-
 from urbanflow_dash.data import (
     build_coverage_matrix,
     build_crash_drilldown,
@@ -32,7 +30,11 @@ from urbanflow_dash.data import (
 )
 
 
-def test_filtered_reads_pinned_versions_and_reports(tmp_path: Path) -> None:
+def test_filtered_reads_pinned_versions_and_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deltalake = pytest.importorskip("deltalake")
+    monkeypatch.delenv("URBANFLOW_DATA_MODE", raising=False)
     table_dir = tmp_path / "data" / "delta" / "gold" / "dim_links"
     df_v0 = pd.DataFrame(
         [
@@ -40,7 +42,7 @@ def test_filtered_reads_pinned_versions_and_reports(tmp_path: Path) -> None:
             {"link_id": "L2", "link_name": "Link 2", "point_count": 20},
         ]
     )
-    write_deltalake(str(table_dir), df_v0, mode="overwrite")
+    deltalake.write_deltalake(str(table_dir), df_v0, mode="overwrite")
 
     df_v1 = pd.DataFrame(
         [
@@ -49,7 +51,7 @@ def test_filtered_reads_pinned_versions_and_reports(tmp_path: Path) -> None:
             {"link_id": "L3", "link_name": "Link 3", "point_count": 12},
         ]
     )
-    write_deltalake(str(table_dir), df_v1, mode="overwrite")
+    deltalake.write_deltalake(str(table_dir), df_v1, mode="overwrite")
 
     latest = read_delta_table(table_dir)
     assert len(latest) == 3
@@ -79,9 +81,10 @@ def test_filtered_reads_pinned_versions_and_reports(tmp_path: Path) -> None:
     assert load_json_report(tmp_path / "missing.json") == {}
 
 
+@pytest.mark.local_data
 def test_real_data_content_invariants() -> None:
-    root = Path("/app")
-    if not delta_table_exists(delta_path(root, "gold", "observation_congestion")):
+    root = Path(__file__).resolve().parent.parent.parent
+    if not (root / "data" / "delta" / "gold" / "observation_congestion" / "_delta_log").exists():
         pytest.skip("Real Delta tables not mounted")
 
     # 1. Replay slot returns >= 80 links for November weekday 08:00, with more rush-hour congestion than 03:00
@@ -186,12 +189,12 @@ def test_real_data_content_invariants() -> None:
 def test_brand_assets_and_all_pages_render_cleanly() -> None:
     from streamlit.testing.v1 import AppTest
 
-    root = Path("/app")
+    root = Path(__file__).resolve().parent.parent.parent
     assert (root / "dashboard" / "assets" / "logo.svg").exists()
     assert (root / "dashboard" / "assets" / "icon.svg").exists()
 
     if not delta_table_exists(delta_path(root, "gold", "observation_congestion")):
-        pytest.skip("Real Delta tables not mounted")
+        pytest.skip("No local or demo data present")
 
     pages = [
         ("dashboard/pages/0_Overview.py", "UrbanFlow"),

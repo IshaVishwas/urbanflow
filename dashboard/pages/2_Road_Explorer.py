@@ -8,7 +8,6 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-
 from urbanflow_dash.data import (
     compute_road_headline_and_best_hours,
     delta_path,

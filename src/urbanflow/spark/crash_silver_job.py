@@ -13,7 +13,6 @@ from typing import Any
 
 import pandas as pd
 import yaml
-from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
@@ -39,7 +38,7 @@ from urbanflow.quality.geometry import (
 from urbanflow.quality.validators import normalize_borough, parse_ny_timestamp
 from urbanflow.spark.config import SparkConfig, load_spark_config
 from urbanflow.spark.session import get_spark
-from urbanflow.spark.silver_job import _arrow_schema_to_spark, _sanitize_scalar, _to_posix_path
+from urbanflow.spark.silver_job import _sanitize_scalar, _to_posix_path
 
 LOGGER = logging.getLogger("urbanflow.spark.crash_silver_job")
 

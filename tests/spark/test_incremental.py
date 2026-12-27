@@ -13,6 +13,7 @@ import pytest
 pytest.importorskip("pyspark")
 
 from delta.tables import DeltaTable  # noqa: E402
+
 from urbanflow.config import load_config  # noqa: E402
 from urbanflow.spark.config import SparkConfig  # noqa: E402
 from urbanflow.spark.gold_job import SparkGoldJob  # noqa: E402
@@ -113,11 +114,14 @@ def _assert_all_tables_equal(spark, inc_root: Path, full_root: Path) -> None:
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_incremental_matches_full_refresh_and_is_idempotent(
     spark, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     bronze_data = tmp_path / "bronze_data"
     _copy_pilot_bronze(
@@ -197,9 +201,12 @@ def test_incremental_matches_full_refresh_and_is_idempotent(
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_incremental_crash_safety(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     bronze_data = tmp_path / "bronze_data"
     _copy_pilot_bronze(

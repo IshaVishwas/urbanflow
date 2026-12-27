@@ -130,6 +130,7 @@ def test_incident_impact_gate_pass_and_fail() -> None:
 
 def test_gate_cli_writes_failure_reason_to_run_dir(tmp_path) -> None:
     import json
+
     from urbanflow.quality_gates.__main__ import main as gate_main
 
     (tmp_path / "configs").mkdir()

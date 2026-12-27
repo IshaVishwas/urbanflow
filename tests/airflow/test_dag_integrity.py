@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from airflow.models import DagBag
+
+_DAGS_DIR = os.environ.get(
+    "AIRFLOW__CORE__DAGS_FOLDER",
+    str(Path(__file__).resolve().parent.parent.parent / "airflow" / "dags"),
+)
 
 
 def test_dagbag_loads_without_import_errors() -> None:
-    dagbag = DagBag(dag_folder="/opt/airflow/dags")
+    dagbag = DagBag(dag_folder=_DAGS_DIR)
     assert dagbag.import_errors == {}
     assert "urbanflow_pipeline" in dagbag.dags
     assert "urbanflow_live" in dagbag.dags
@@ -15,7 +23,7 @@ def test_dagbag_loads_without_import_errors() -> None:
 
 
 def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> None:
-    dagbag = DagBag(dag_folder="/opt/airflow/dags")
+    dagbag = DagBag(dag_folder=_DAGS_DIR)
     live = dagbag.get_dag("urbanflow_live")
     assert live is not None
     assert live.catchup is False
@@ -44,7 +52,7 @@ def test_urbanflow_live_and_reconcile_structure_pools_and_trigger_rules() -> Non
 
 
 def test_urbanflow_pipeline_structure_retries_timeouts_and_concurrency() -> None:
-    dagbag = DagBag(dag_folder="/opt/airflow/dags")
+    dagbag = DagBag(dag_folder=_DAGS_DIR)
     dag = dagbag.get_dag("urbanflow_pipeline")
     assert dag is not None
     assert dag.catchup is False

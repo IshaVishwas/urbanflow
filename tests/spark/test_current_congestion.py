@@ -8,10 +8,7 @@ from pathlib import Path
 
 import pytest
 from pyspark.sql.types import (
-    BooleanType,
     DoubleType,
-    IntegerType,
-    LongType,
     StringType,
     StructField,
     StructType,

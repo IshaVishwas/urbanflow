@@ -131,9 +131,12 @@ def _copy_pilot_bronze(src_bronze: Path, dst_bronze: Path, source_name: str, lin
 
 
 @pytest.mark.spark
+@pytest.mark.local_data
 def test_gold_parity_end_to_end_on_pilot_bronze(spark, tmp_path: Path) -> None:
     base_cfg = load_config()
-    src_bronze = Path("data") / "bronze"
+    src_bronze = base_cfg.bronze_dir
+    if not (src_bronze / base_cfg.source.name).exists():
+        pytest.skip("Local bronze data not present")
 
     # Pipeline A: pandas Silver -> pandas Gold
     pandas_data_dir = tmp_path / "pandas_data"

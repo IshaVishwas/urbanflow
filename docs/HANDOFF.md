@@ -172,7 +172,14 @@ Crashes (`h9gi-nx95`) for the traffic window, checked 22 Dec 2026: Sep 2026 6,99
 | Live data + placebo fix | 20.20 | 12.18 | +8.03 | [6.08, 9.97] | 1.659 | 2,460 | 15,638 |
 | Causal baselines + placebo fix | 19.21 | 12.07 | +7.14 | [5.25, 9.12] | 1.591 | 2,421 | 15,434 |
 
-## 14. Standing decisions
+## 14. Phase 9 & Release Polish (27 Dec 2026)
+
+- **Coverage facts (verified directly from `gold/observation_congestion`):** `74` segments started reporting on `2026-09-01`, `8` on `2026-09-02`, and `2` West Shore Expwy segments (`4616203`, `4616215`) on `2026-11-03`; all `84` segments had `0` readings on `2026-10-12` (full-day sensor outage), and mid-period white bands are transient sensor dropouts.
+- **Interactive Dashboard (`dashboard/`):** Read-only, Spark-free 6-page Streamlit app (`Overview`, `Live Map`, `Road Explorer`, `Crash Impact`, `Pipeline Health`, `About & Method`) with friendly expressway names across all 84 corridors, ET timestamps, chronological `0..23` best-time-to-drive analysis, horizontal sensitivity forest plot, and discrete 3-level coverage heatmap. Live at `https://urbanflow-isha.streamlit.app`.
+- **Demo snapshot & Cloud deployment (`demo_data/`, `docs/deployment.md`):** `scripts/export_demo_snapshot.py` exports a `17.74 MB` zstd Parquet + sanitized JSON snapshot (`17` files, max `10.19 MB`) with `MANIFEST.json` SHA-256 checksums. `URBANFLOW_DATA_MODE` (`local` vs `demo`, auto-detected) serves identical numbers in Cloud mode (`329.0 MB` peak RSS, verified in clean `python:3.12-slim` container and `tests/dashboard/test_demo_parity.py`).
+- **CI/CD & Repo hygiene:** `.github/workflows/ci.yml` (`lint`, `unit-tests` 3.12/3.14, `dag-integrity` Airflow 3.4.1, `dashboard` demo parity) and `.github/workflows/spark.yml` (Java 17 + PySpark 4.3 + Delta 4.5 on `tests/fixtures/traffic_sample.json` including DST day `2026-11-01`). Exploratory scripts moved to `scripts/exploration/`; MIT `LICENSE` (`Copyright (c) 2026 Isha`).
+
+## 15. Standing decisions
 
 - Spark replaces **compute** for Silver and Gold only. Bronze ingestion stays in Python (API-bound).
 - Existing pandas modules are **not modified**; they are the reference implementation.

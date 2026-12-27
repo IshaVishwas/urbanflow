@@ -1,0 +1,38 @@
+name: Spark CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "src/urbanflow/spark/**"
+      - "tests/spark/**"
+      - "tests/fixtures/**"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+concurrency:
+  group: spark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spark-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install --timeout 120 --retries 5 -e ".[spark,dev]"
+      - name: Run CI-safe Spark + Delta tests on synthetic fixtures
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src
+          URBANFLOW_SPARK_MASTER: local[2]
+          URBANFLOW_SPARK_DRIVER_MEMORY: 2g
+        run: pytest tests/spark -m "spark and not local_data"

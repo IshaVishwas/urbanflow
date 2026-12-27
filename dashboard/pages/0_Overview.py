@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import pandas as pd
 import pydeck as pdk
 import streamlit as st
-
 from urbanflow_dash.data import (
     count_delta_rows,
     delta_path,

@@ -15,7 +15,6 @@ from typing import Any
 import yaml
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
-from pyspark.sql.types import ArrayType, StringType
 
 from urbanflow.ingestion.bronze_writer import atomic_write_json
 from urbanflow.logging_setup import configure_logging

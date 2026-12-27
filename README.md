@@ -1,94 +1,143 @@
-# UrbanFlow
+# UrbanFlow — NYC Expressway Traffic & Crash Impact Lakehouse
 
-UrbanFlow is a lakehouse-style data engineering pipeline over NYC DOT traffic speed observations (`i4gi-tjb9`) and NYC motor vehicle crashes (`h9gi-nx95`), implemented with a medallion architecture (Bronze -> Silver -> Gold), Delta Lake, and dual compute engines: a pandas/PyArrow reference pipeline and a Dockerized PySpark 4.3 engine with verified row-level parity.
+[![CI](https://github.com/IshaVishwas/urbanflow/actions/workflows/ci.yml/badge.svg)](https://github.com/IshaVishwas/urbanflow/actions/workflows/ci.yml)
+[![Spark CI](https://github.com/IshaVishwas/urbanflow/actions/workflows/spark.yml/badge.svg)](https://github.com/IshaVishwas/urbanflow/actions/workflows/spark.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB.svg)](https://www.python.org/downloads/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B.svg)](https://urbanflow-isha.streamlit.app)
+
+End-to-end NYC expressway traffic lakehouse and quasi-experimental crash-impact analytics built with **PySpark 4.3, Delta Lake 4.5, Apache Airflow 3, and Streamlit**.
+
+**Live demo:** [https://urbanflow-isha.streamlit.app](https://urbanflow-isha.streamlit.app) — The hosted app is a read-only snapshot (`demo_data/`, exported at pinned Delta versions and parity-tested against the full data) while the full pipeline runs locally in Docker.
+
+![UrbanFlow Dashboard Overview](docs/images/dashboard_overview.png)
+
+## Key Finding
+
+Across **1,316 unique crashes** (**2,235** crash-road windows from **21,242** cleaned Sep–Nov 2026 crashes in the pinned snapshot, alongside **1.80M** Sep–Nov speed readings / **2.04M** through 11 Dec and **84.4%** readings accepted), motor vehicle crashes make a sustained expressway slowdown **1.6x more likely** (**19.82%** after crashes vs **12.23%** on comparable normal-week windows, **+7.60 percentage points**, 95% cluster-bootstrap CI **5.78–9.33**), with a median recovery of **~59 min** and **~149 s** extra travel time per trip.
+
+- **Clean-start check:** Restricting to windows that were uncongested beforehand keeps the effect strong (**1.9x**, **+8.39** percentage points).
+- **Causal (past-only) baselines:** Using strictly backward-looking baselines yields **+7.14** percentage points.
+- **Updated data through 11 Dec:** Re-running on unpinned post-November data yields **+8.03** percentage points.
+
+## What It Does
+
+- **Resumable Lakehouse Ingestion:** Incrementally pulls NYC DOT Traffic Speeds and NYPD Collisions via watermarked + keyset-paginated Socrata APIs with DST-safe New York time handling.
+- **Automated Quality Gates & CDC:** Quarantines invalid or duplicate readings with explicit reasons, tracks crash revisions via latest-wins SCD1 + history, and gates every stage in Airflow.
+- **Causal & Quasi-Experimental Analytics:** Scores 5-minute congestion against leakage-free and past-only baselines and measures crash slowdown lift against same-road, same-weekday, same-hour normal-week controls.
+- **Interactive Serving Layer:** Powers a read-only 6-page Streamlit dashboard for drivers and engineers, with parity-tested local Delta and Cloud Parquet modes.
+
+| Live Map | Crash Impact |
+|---|---|
+| ![Live Map](docs/images/dashboard_live_map.png)<br>*Live and 5-minute historical replay across 84 NYC expressway corridors.* | ![Crash Impact](docs/images/dashboard_crash_impact.png)<br>*Horizontal sensitivity forest plot and onset timing across 9 detection rules.* |
+
+| Event Drill-Down | Road Explorer |
+|---|---|
+| ![Crash Drill-Down](docs/images/dashboard_drilldown.png)<br>*Speed relative to normal (-60 to +120 min) vs normal-week median.* | ![Road Explorer](docs/images/dashboard_segment.png)<br>*Chronological 24-hour best/worst time to drive and weekday congestion heatmap.* |
+
+| Pipeline Health | Airflow Orchestration |
+|---|---|
+| ![Pipeline Health](docs/images/dashboard_pipeline_health.png)<br>*Automated quality checks, quarantine breakdown, and 84-corridor coverage.* | ![Airflow DAG](docs/images/airflow_graph.png)<br>*Airflow DAG: 15 tasks, ingest → quality gates → incident impact (successful run, 23 Dec 2026).* |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    API["Socrata Traffic (i4gi-tjb9)"] --> BR["Traffic Bronze (Parquet)"]
-    BR --> SV_PD["Silver: pandas (reference)"]
-    BR --> SV_SP["Silver: PySpark (Delta)"]
-    SV_PD --> Q["Traffic Quarantine"]
-    SV_SP --> Q
-    SV_PD --> GD_PD["Gold: pandas"]
-    SV_SP --> GD_SP["Gold: PySpark (Delta)"]
-    GD_SP --> T1["segment_baselines & observation_congestion"]
-    GD_SP --> T2["hourly_segment_metrics & borough_period_metrics"]
-    SV_SP --> DL["dim_links (84 segments)"]
-
-    C_API["Socrata Crashes (h9gi-nx95)"] --> C_BR["Crash Bronze (Parquet)"]
-    C_BR --> C_SV["Crash Silver (Delta)"]
-    C_SV --> C_Q["Crash Quarantine"]
-    C_SV --> CM["Spatial Match (150m + street aliases)"]
-    DL --> CM
-    CM --> II["Incident Impact & Placebo Analysis"]
-    T1 --> II
+    API["NYC Open Data (Socrata)<br/>Traffic Speeds & NYPD Crashes"] --> B["Bronze (Parquet)<br/>Checkpoints & Watermarks"]
+    B --> S["Silver + Quarantine (Delta MERGE / CDC)<br/>Validation, Dedup & Latest-Wins History"]
+    S --> G["Gold (Delta)<br/>Baselines, Congestion, dim_links & Impact Analysis"]
+    S --> L["Live Causal Scoring &<br/>Serving Tables"]
+    G --> D["demo_data/ (zstd Parquet)<br/>Parity-Tested Snapshot"]
+    G --> DASH["Streamlit Dashboard<br/>Local Delta / Cloud Demo"]
+    L --> DASH
+    D --> CLOUD["Streamlit Community Cloud<br/>https://urbanflow-isha.streamlit.app"]
+    AF["Apache Airflow 3 (DockerOperator)<br/>1-Slot Spark Pool + Quality Gates"] -.-> B
+    AF -.-> S
+    AF -.-> G
+    AF -.-> L
 ```
 
-## Key Engineering Decisions
+## Engineering Highlights
 
-- **Checkpointed Resumable Ingestion**: Bronze writes atomic per-page Parquet files with per-segment/per-month checkpoints; Silver deduplication removes any overlap after interrupted runs.
-- **DST-Safe Time Handling**: Timestamps are parsed as `America/New_York` (`TIMESTAMP_NTZ` in Spark); spring-forward invalid times are quarantined and fall-back ambiguous hours are preserved with `data_as_of_utc = NULL`.
-- **Explicit Quarantine with Reasons**: Untrusted traffic `status != 0`, invalid/missing crash coordinates, and duplicates are routed to quarantine tables with pipe-delimited `rejection_reasons` and strict `input = accepted + quarantined` reconciliation.
-- **Leakage-Free Baselines**: Gold excludes each observation's own `(local_date, hour)` episode when computing tiered baselines (`link_dow_hour` -> `link_hour` -> `link_overall`), preventing severe incidents from diluting their own reference speeds.
-- **Parity & Regression Testing**: Automated tests verify Spark vs pandas parity on the 3-link pilot, Delta time-travel/incremental MERGE equivalence, and `pandas 2.3.3` vs `3.x` regression parity.
+- **Medallion + Delta MERGE:** Incremental Delta processing proven bit-for-bit identical to full refresh ([`docs/delta_lake.md`](docs/delta_lake.md)).
+- **Watermark CDC + Daily Reconcile:** `:updated_at > (watermark + 1 ms)` fast path paired with a 6-hour `--reconcile-hours` safety net ([`docs/cdc.md`](docs/cdc.md)).
+- **Crash Latest-Wins CDC:** SCD Type 1 updates on `collision_id` with full audit history in `crashes_history` ([`docs/cdc.md`](docs/cdc.md)).
+- **Quality Gates (Hard vs Soft):** Output-uniqueness invariants fail runs; high re-published duplicate shares emit structured warnings ([`configs/quality_gates.yaml`](configs/quality_gates.yaml)).
+- **Causal Baselines:** Strictly past-only rolling baselines (`95.65%` agreement with non-causal baselines) so historical scores never drift ([`docs/causal_baselines.md`](docs/causal_baselines.md)).
+- **Snapshot Pinning:** Reproducible findings pinned to pre-December Delta table versions in [`configs/incidents.yaml`](configs/incidents.yaml) ([`docs/incident_impact_findings.md`](docs/incident_impact_findings.md)).
+- **DST-Safe Time Handling:** Naive New York local timestamps stored as `TIMESTAMP_NTZ` with fall-back disambiguation ([`docs/spark_pipeline.md`](docs/spark_pipeline.md)).
+- **Small-Files Fix:** Partition-column repartitioning before Parquet/Delta writes ([`docs/spark_pipeline.md`](docs/spark_pipeline.md)).
+- **Airflow 3 Orchestration:** `DockerOperator` tasks sharing a single 1-slot `spark` pool with data-aware branching ([`docs/airflow.md`](docs/airflow.md)).
+- **Demo Serving Layer & Parity:** Column-projected `pyarrow.dataset` reader with automated local-vs-demo `AppTest` parity ([`docs/deployment.md`](docs/deployment.md)).
+- **Automated CI:** GitHub Actions for `ruff` lint, Python 3.12/3.14 unit tests, Airflow 3.4.1 DAG integrity, dashboard demo parity, and Spark + Delta on synthetic DST fixtures ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
-## Scale and Delta Lake (Phase 5)
+## Quickstart
 
-Scaled from the 3-link pilot (6,078 rows) to **84 active NYC road links** across **Sep–Nov 2026**, stored as partitioned **Delta Lake** tables under `data/delta/` with full-refresh and idempotent incremental `MERGE` (`--mode incremental`):
+**Prerequisites:** Docker Desktop (with ~8 GB RAM allocated to WSL 2 on Windows) and Python 3.12+.
 
-- **Traffic Silver**: `2,150,178` Bronze rows -> `1,802,565` accepted, `347,613` quarantined (`6,078` pilot duplicates removed).
-- **Traffic Gold**: `16,195` `segment_baselines`, `1,802,565` `observation_congestion` (`99.97%` using `link_dow_hour`), `157,640` `hourly_segment_metrics`, `2,223` `borough_period_metrics`.
-- **Condition Breakdown**: `normal`: `1,520,016` · `moderate`: `146,042` · `heavy`: `83,946` · `severe`: `52,561`.
+1. **Configure environment:**
+   ```bash
+   cp .env.example .env
+   # Add your optional SOCRATA_APP_TOKEN and set URBANFLOW_HOST_PROJECT_DIR
+   ```
+2. **Backfill historical Bronze data (local venv):**
+   ```bash
+   python -m urbanflow.ingestion.backfill --start-month 2026-09 --end-month 2026-11
+   python -m urbanflow.ingestion.crash_loader --start-month 2026-09 --end-month 2026-11
+   ```
+3. **Run the Spark + Delta pipeline in Docker:**
+   ```bash
+   docker compose build spark
+   docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full
+   ```
+4. **Start Airflow 3 (optional orchestration UI at `http://localhost:8080`):**
+   ```bash
+   docker compose -f docker-compose.airflow.yml up -d --build
+   ```
+5. **Start the Dashboard locally (`http://localhost:8501`):**
+   ```bash
+   docker compose up -d --build dashboard
+   ```
+   > **Windows note:** Docker Desktop bind mounts on Windows do not reliably trigger Streamlit's file watcher; recreate the container after code changes with `docker compose up -d --force-recreate dashboard`.
+6. **Refresh the Cloud demo snapshot (`demo_data/`):**
+   ```bash
+   docker compose run --rm -v ./demo_data:/app/demo_data -v ./scripts:/app/scripts:ro dashboard python scripts/export_demo_snapshot.py
+   ```
 
-## Crash Impact Analysis (Phase 6)
+## Project Structure & Testing
 
-Matched NYC crashes (`h9gi-nx95`) against `dim_links` road geometries (`84` usable segments, `3` rescued by lenient geometry repair) within `150m` + expressway street-alias verification, then compared post-crash speeds (`-60` to `+120` min) against up to 8 same-link, same-weekday, same-hour placebo windows:
-
-- **Crash Silver & Matching**: `21,918` Bronze crashes -> `21,242` accepted (`676` quarantined); `2,041` crashes matched to `3,928` link pairs (`1,528` high / `1,190` medium / `1,210` low confidence; median distance `39.7m`).
-- **Primary Result** (3+ consecutive low readings within `-10` to `+30` min, pinned pre-December Delta snapshot + Sep–Nov placebo bounds): **19.82%** of crash windows (`443 / 2,235`) vs **12.23%** of placebo windows (`1,748 / 14,298`) — a lift of **+7.60 pp** (95% link-clustered bootstrap CI: `5.78 to 9.33 pp`, RR `1.621`), confirmed by a **causal (past-only) baseline** robustness check (**19.21%** vs **12.07%**, **+7.14 pp**, 95% CI `5.25 to 9.12 pp`, RR `1.591`).
-- **Clean-Start Check** (excluding windows with a pre-crash speed drop): **17.51%** vs **9.12%** (**+8.39 pp**, 95% CI `[6.5, 10.43]`, RR `1.92`), showing the slowdown is not merely pre-existing congestion.
-
-See [docs/incident_impact_findings.md](docs/incident_impact_findings.md) for the full 9-spec sensitivity grid, falsification checks, recovery metrics, and limitations.
-
-## How to Run
-
-### Unit Tests (Local Python venv — 47 tests)
-```powershell
-.\venv\Scripts\python.exe -m pytest tests/unit
+```text
+urbanflow/
+├── airflow/           # Airflow 3 DAGs (batch, 30m live, daily reconcile) & alerts
+├── configs/           # YAML configs for sources, analytics, quality gates, incidents
+├── dashboard/         # Read-only 6-page Streamlit app & Cloud requirements.txt
+├── demo_data/         # Compressed zstd Parquet + JSON snapshot (17.74 MB) for Cloud
+├── docker/            # Dockerfiles for Spark, Airflow, and Dashboard
+├── docs/              # Architecture, findings, handoff, deployment & screenshots
+├── scripts/           # Snapshot exporter, parity/coverage checks & exploration/
+├── src/urbanflow/     # Ingestion, quality, pandas reference, Spark jobs, gates, monitoring
+└── tests/             # Unit, Spark + Delta, Airflow DAG integrity & dashboard parity tests
 ```
 
-### PySpark Pipeline & Tests (Docker — 23 tests)
 ```bash
-docker compose build
-docker compose run --rm spark
-docker compose run --rm spark python -m urbanflow.spark.run_all --format delta --mode full
-docker compose run --rm spark python -m urbanflow.spark.crash_silver_job
-docker compose run --rm spark python -m urbanflow.spark.dim_links_job
-docker compose run --rm spark python -m urbanflow.spark.crash_match_job
-docker compose run --rm spark python -m urbanflow.spark.incident_impact_job
+# Unit tests (no data/ required)
+pytest tests/unit -m "not local_data"
+
+# Dashboard demo-mode & parity tests (no data/ required)
+URBANFLOW_DATA_MODE=demo pytest tests/dashboard -m "not local_data"
+
+# Full Spark + Delta & dashboard parity inside Docker
+docker compose run --rm spark pytest tests/spark -m spark
+docker compose run --rm dashboard pytest tests/dashboard -v
 ```
 
-### Orchestration (Apache Airflow 3 in Docker)
-`urbanflow_pipeline` schedules monthly runs (`17 3 15 * *` IST), executes every stage in `urbanflow-spark:latest` via `DockerOperator`, enforces 6 `urbanflow.quality_gates` checks, skips downstream Spark stages when ingestion finds 0 new rows, and logs failure alerts to `airflow/alerts/alerts.jsonl`:
-```bash
-docker compose -f docker-compose.airflow.yml build
-docker compose -f docker-compose.airflow.yml up -d
-# UI: http://localhost:8080 (see docs/airflow.md)
-```
+## Known Limitations & Roadmap
 
-### Near-Real-Time Path (Phase 8)
-`urbanflow_live` runs every 30 minutes (`urbanflow_reconcile` daily at `02:17` IST) using `:updated_at` watermarks, causal backward-looking baselines (`observation_scores_causal`), `current_congestion` (84 links), `congestion_snapshots`, 48h `recent_crashes`, and change-only `source_freshness` alerting (see [docs/live.md](docs/live.md) and [docs/cdc.md](docs/cdc.md)).
+- **Limitations:** NYC DOT traffic feed paused after 11 Dec 2026; NYPD crash timestamps are rounded to the minute and lack travel direction (matching both sides of divided highways); hourly baselines cause mild top-of-hour transitions; 27 links exhibit polyline geometry drift in December (`dim_links` is pinned to `v2`); a few segments have very low normal speeds (e.g., Belt Pkwy eastbound at ~9 mph on weekday evenings), making their speed ratios noisy.
+- **Roadmap:** 15-minute rolling baselines, SCD Type 2 `dim_links` geometry versioning, and pre-warmed dashboard cache on startup.
 
-## Roadmap
+## Data Attribution & License
 
-| Phase | Scope | Status |
-|---|---|---|
-| 1–3 | Bronze ingestion, Silver validation/DST/quarantine, Gold baselines & rollups (pandas) | Done |
-| 4 | PySpark Silver + Gold in Docker, parity-tested against pandas | Done |
-| 5 | Scale (84 links, 3 months, 2.15M rows) + Delta Lake with MERGE, incremental loads | Done |
-| 6 | Incident impact: NYC crashes spatial join, placebo comparison, recovery time | Done |
-| 7 | Airflow DAG orchestration with retries, backfills, and quality gates | Done |
-| 8 | Near-real-time micro-batch (watermarks, causal baselines, freshness monitoring) | **Done** |
-| 9 | Streamlit map dashboard and CI | **Done** (`docker compose up dashboard`) |
+- **Data Attribution:** Derived from [NYC DOT Traffic Speeds](https://data.cityofnewyork.us/Transportation/DOT-Traffic-Speeds-NBE/i4gi-tjb9) and [NYPD Motor Vehicle Collisions – Crashes](https://data.cityofnewyork.us/Public-Safety/Motor-Vehicle-Collisions-Crashes/h9gi-nx95) via NYC Open Data, subject to NYC Open Data Terms of Use. Raw `data/` is not committed to the repository; only the derived demo snapshot in [`demo_data/`](demo_data/README.md) is tracked.
+- **License:** [MIT License](LICENSE) — Copyright (c) 2026 Isha.
+- **Author:** Isha · GitHub: [https://github.com/IshaVishwas](https://github.com/IshaVishwas)
