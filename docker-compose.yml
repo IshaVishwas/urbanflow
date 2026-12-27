@@ -20,11 +20,14 @@ services:
       - "8501:8501"
     volumes:
       - ./dashboard:/app/dashboard:ro
+      - ./dashboard/.streamlit:/app/.streamlit:ro
       - ./tests/dashboard:/app/tests/dashboard:ro
       - ./data:/app/data:ro
       - ./configs:/app/configs:ro
       - ./docs:/app/docs:ro
+      - ./airflow/alerts:/app/airflow/alerts:ro
     environment:
       - PYTHONPATH=/app/dashboard
       - URBANFLOW_PROJECT_ROOT=/app
+      - STREAMLIT_CLIENT_TOOLBAR_MODE=viewer
     mem_limit: 1g
